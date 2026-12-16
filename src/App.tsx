@@ -179,6 +179,7 @@ export default function App() {
               bcvError={bcv.error}
               onRefreshBCV={bcv.refreshRate}
               summary={summary}
+              categories={state.categories}
               budgets={budgetUsage}
               goals={state.goals}
               totalGoalsSaved={totalGoalsSaved}
@@ -187,6 +188,7 @@ export default function App() {
               onCyclePeriod={store.cyclePeriod}
               onToggleDarkMode={store.toggleDarkMode}
               onSaveMovement={store.addMovement}
+              onAddDueBill={store.addDueBill}
               onPayBill={store.payDueBill}
               onNavigateMovimientos={(txId) => {
                 if (txId) setSelectedHistoryId(txId);
@@ -194,6 +196,9 @@ export default function App() {
               }}
               onNavigateRegistro={() => setActiveView('registro')}
               onNavigatePlanificacion={() => setActiveView('planificacion')}
+              onAddCategory={store.addCategory}
+              onUpdateCategory={store.updateCategory}
+              onDeleteCategory={store.deleteCategory}
             />
           )}
 
@@ -206,10 +211,14 @@ export default function App() {
                   hideAmounts={state.settings.hideAmounts}
                   darkMode={state.settings.darkMode}
                   bcvRate={bcv.rate}
+                  categories={state.categories}
                   budgets={budgetUsage}
                   goals={state.goals}
                   onToggleDarkMode={store.toggleDarkMode}
                   onNavigateResumen={() => setActiveView('resumen')}
+                  onAddCategory={store.addCategory}
+                  onUpdateCategory={store.updateCategory}
+                  onDeleteCategory={store.deleteCategory}
                   onSaveMovement={store.addMovement}
                 />
               </div>
@@ -225,6 +234,7 @@ export default function App() {
                   bcvError={bcv.error}
                   onRefreshBCV={bcv.refreshRate}
                   summary={summary}
+                  categories={state.categories}
                   budgets={budgetUsage}
                   goals={state.goals}
                   totalGoalsSaved={totalGoalsSaved}
@@ -233,6 +243,7 @@ export default function App() {
                   onCyclePeriod={store.cyclePeriod}
                   onToggleDarkMode={store.toggleDarkMode}
                   onSaveMovement={store.addMovement}
+                  onAddDueBill={store.addDueBill}
                   onPayBill={store.payDueBill}
                   onNavigateMovimientos={(txId) => {
                     if (txId) setSelectedHistoryId(txId);
@@ -240,6 +251,9 @@ export default function App() {
                   }}
                   onNavigateRegistro={() => setActiveView('registro')}
                   onNavigatePlanificacion={() => setActiveView('planificacion')}
+                  onAddCategory={store.addCategory}
+                  onUpdateCategory={store.updateCategory}
+                  onDeleteCategory={store.deleteCategory}
                 />
               </div>
             </>
@@ -252,6 +266,7 @@ export default function App() {
               hideAmounts={state.settings.hideAmounts}
               darkMode={state.settings.darkMode}
               bcvRate={bcv.rate}
+              categories={state.categories}
               transactions={periodTransactions}
               summary={summary}
               initialSelectedId={selectedHistoryId}
@@ -293,10 +308,14 @@ export default function App() {
               bcvRate={bcv.rate}
               bcvUpdatedAt={bcv.updatedAt}
               bcvLoading={bcv.loading}
+              categories={state.categories}
               onRefreshBCV={bcv.refreshRate}
               onCyclePeriod={store.cyclePeriod}
               onToggleDarkMode={store.toggleDarkMode}
               onToggleHideAmounts={store.toggleHideAmounts}
+              onAddCategory={store.addCategory}
+              onUpdateCategory={store.updateCategory}
+              onDeleteCategory={store.deleteCategory}
               onExportJSON={store.exportBackupJSON}
               onExportCSV={() => store.exportTransactionsCSV(bcv.rate)}
               onRestoreJSON={store.restoreBackupJSON}

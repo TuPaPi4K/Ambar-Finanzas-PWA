@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  CategoryItem,
   CurrencyCode,
   MovementType,
   PeriodId,
@@ -21,6 +22,7 @@ interface HistoryViewProps {
   hideAmounts: boolean;
   darkMode: boolean;
   bcvRate: number;
+  categories: CategoryItem[];
   transactions: Transaction[];
   summary: {
     income: number;
@@ -46,6 +48,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   hideAmounts,
   darkMode,
   bcvRate,
+  categories: customCategories,
   transactions,
   summary,
   initialSelectedId,
@@ -455,7 +458,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
               />
             </label>
 
-            <label className="flex flex-col gap-gutter-xs">
+            <div className="flex flex-col gap-gutter-xs">
               <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 Categoría
               </span>
@@ -465,7 +468,25 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                 onChange={(e) => setEditCat(e.target.value)}
                 className="w-full px-gutter-md py-gutter-sm rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-md text-light-on-surface dark:text-dark-on-surface"
               />
-            </label>
+              <div className="flex flex-wrap gap-gutter-xs pt-gutter-xs">
+                {customCategories
+                  .filter((c) => c.type === selectedTx.type)
+                  .map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => setEditCat(c.name)}
+                      className={`px-gutter-sm py-0.5 rounded-full font-label text-label-sm cursor-pointer ${
+                        editCat === c.name
+                          ? badgeStyle(selectedTx.type)
+                          : 'bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                      }`}
+                    >
+                      {c.name}
+                    </button>
+                  ))}
+              </div>
+            </div>
 
             <label className="flex flex-col gap-gutter-xs">
               <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
@@ -697,7 +718,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                   />
                 </label>
 
-                <label className="flex flex-col gap-gutter-xs">
+                <div className="flex flex-col gap-gutter-xs">
                   <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                     Categoría
                   </span>
@@ -707,7 +728,25 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                     onChange={(e) => setEditCat(e.target.value)}
                     className="w-full px-gutter-md py-gutter-sm rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-md text-light-on-surface dark:text-dark-on-surface focus:border-light-primary focus:ring-1 focus:ring-light-primary focus:outline-none"
                   />
-                </label>
+                  <div className="flex flex-wrap gap-gutter-xs pt-gutter-xs">
+                    {customCategories
+                      .filter((c) => c.type === selectedTx.type)
+                      .map((c) => (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() => setEditCat(c.name)}
+                          className={`px-gutter-sm py-0.5 rounded-full font-label text-label-sm cursor-pointer ${
+                            editCat === c.name
+                              ? badgeStyle(selectedTx.type)
+                              : 'bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                          }`}
+                        >
+                          {c.name}
+                        </button>
+                      ))}
+                  </div>
+                </div>
 
                 <label className="flex flex-col gap-gutter-xs">
                   <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">

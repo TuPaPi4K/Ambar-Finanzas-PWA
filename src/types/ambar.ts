@@ -24,6 +24,13 @@ export interface Transaction {
   recurring: boolean;
 }
 
+export interface CategoryItem {
+  id: string;
+  name: string;
+  icon: string;
+  type: MovementType;
+}
+
 export interface SavingsGoal {
   id: string;
   name: string;
@@ -83,4 +90,5 @@ export interface AmbarState {
   budgets: BudgetLimit[];
   fixedMovements: FixedMovement[];
   dueBills: DueBill[];
+  categories: CategoryItem[];
 }

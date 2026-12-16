@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   BudgetLimit,
+  CategoryItem,
   CurrencyCode,
   MovementType,
   SavingsGoal,
@@ -13,6 +14,7 @@ import {
   parseFormattedAmount,
 } from '../utils/format';
 import { AmbarLogo } from './AmbarLogo';
+import { CategoryEditorModal } from './CategoryEditorModal';
 import { MaterialIcon } from './MaterialIcon';
 
 interface QuickEntryPanelProps {
@@ -21,10 +23,18 @@ interface QuickEntryPanelProps {
   hideAmounts: boolean;
   darkMode: boolean;
   bcvRate: number;
+  categories: CategoryItem[];
   budgets: (BudgetLimit & { spent: number; pct: number })[];
   goals: SavingsGoal[];
   onToggleDarkMode?: () => void;
   onNavigateResumen?: () => void;
+  onAddCategory?: (input: {
+    name: string;
+    icon: string;
+    type: MovementType;
+  }) => void;
+  onUpdateCategory?: (id: string, patch: { name: string; icon: string }) => void;
+  onDeleteCategory?: (id: string) => void;
   onSaveMovement: (input: {
     type: MovementType;
     amount: number;
@@ -106,10 +116,14 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({
   hideAmounts,
   darkMode,
   bcvRate,
+  categories,
   budgets,
   goals,
   onToggleDarkMode,
   onNavigateResumen,
+  onAddCategory,
+  onUpdateCategory,
+  onDeleteCategory,
   onSaveMovement,
 }) => {
   const [type, setType] = useState<MovementType>('gasto');
@@ -119,8 +133,80 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({
   const [recurring, setRecurring] = useState<boolean>(false);
   const [dateIdx, setDateIdx] = useState<number>(0);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [isEditingCats, setIsEditingCats] = useState<boolean>(false);
+  const [catModalOpen, setCatModalOpen] = useState<boolean>(false);
+  const [editingCat, setEditingCat] = useState<CategoryItem | null>(null);
 
   const cfg = TYPE_CONFIG[type];
+  const customForType = useMemo(
+    () => categories.filter((c) => c.type === type),
+    [categories, type]
+  );
+  const activeItems: CategoryItem[] = useMemo(() => {
+    if (customForType.length > 0) return customForType;
+    return cfg.items.map((item) => ({
+      id: `fallback-${type}-${item.name}`,
+      name: item.name,
+      icon: item.icon,
+      type,
+    }));
+  }, [customForType, cfg.items, type]);
+
+  const canCustomizeCats = Boolean(
+    onAddCategory && onUpdateCategory && onDeleteCategory
+  );
+
+  const openNewCatModal = () => {
+    setEditingCat(null);
+    setCatModalOpen(true);
+  };
+
+  const openEditCatModal = (item: CategoryItem) => {
+    setEditingCat(item);
+    setCatModalOpen(true);
+  };
+
+  const handleSaveCategoryModal = (data: { name: string; icon: string }) => {
+    if (editingCat && onUpdateCategory) {
+      onUpdateCategory(editingCat.id, data);
+      if (category === editingCat.name) {
+        setCategory(data.name);
+      }
+      setToastMsg(`Categoría "${data.name}" actualizada`);
+    } else if (onAddCategory) {
+      const duplicate = customForType.some(
+        (c) => c.name.toLowerCase() === data.name.toLowerCase()
+      );
+      if (duplicate) {
+        setToastMsg('Ya existe una categoría con ese nombre');
+        window.setTimeout(() => setToastMsg(null), 2200);
+        return;
+      }
+      onAddCategory({ name: data.name, icon: data.icon, type });
+      setCategory(data.name);
+      setToastMsg(`Categoría "${data.name}" agregada`);
+    }
+    setCatModalOpen(false);
+    window.setTimeout(() => setToastMsg(null), 2200);
+  };
+
+  const handleDeleteCategoryModal = (id: string) => {
+    if (!onDeleteCategory) return;
+    onDeleteCategory(id);
+    setCatModalOpen(false);
+    setToastMsg('Categoría eliminada');
+    window.setTimeout(() => setToastMsg(null), 2200);
+  };
+
+  useEffect(() => {
+    if (
+      activeItems.length > 0 &&
+      !activeItems.some((item) => item.name === category)
+    ) {
+      setCategory(activeItems[0].name);
+    }
+  }, [activeItems, category]);
+
   const parsedAmount = useMemo(
     () => parseFormattedAmount(amountStr),
     [amountStr]
@@ -128,7 +214,10 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({
 
   const handleSelectType = (nextType: MovementType) => {
     setType(nextType);
-    setCategory(TYPE_CONFIG[nextType].items[0].name);
+    const nextCustom = categories.filter((c) => c.type === nextType);
+    const nextItems =
+      nextCustom.length > 0 ? nextCustom : TYPE_CONFIG[nextType].items;
+    setCategory(nextItems[0].name);
   };
 
   const handleAmountChange = (raw: string) => {
@@ -296,26 +385,75 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({
           </span>
         </div>
 
-        {/* Categories */}
-        <div className="flex flex-wrap gap-gutter-xs">
-          {cfg.items.map((item) => {
-            const selected = item.name === category;
-            return (
-              <button
-                key={item.name}
-                type="button"
-                aria-pressed={selected}
-                onClick={() => setCategory(item.name)}
-                className={`px-gutter-md py-gutter-xs rounded-full font-label text-label-sm transition-colors duration-state-change whitespace-nowrap cursor-pointer ${
-                  selected
-                    ? cfg.chipSelectedClass
-                    : 'bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high'
-                }`}
-              >
-                {item.name}
-              </button>
-            );
-          })}
+        {/* Categories — visual minimalist inline chips + inline customize */}
+        <div className="flex flex-col gap-gutter-xs">
+          <div className="flex items-center justify-between gap-gutter-xs">
+            <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              {cfg.heading}
+            </span>
+            {canCustomizeCats && (
+              <div className="flex items-center gap-gutter-xs">
+                <button
+                  type="button"
+                  onClick={openNewCatModal}
+                  aria-label="Agregar categoría"
+                  className="inline-flex items-center gap-1 px-gutter-sm py-0.5 rounded-full text-light-primary dark:text-dark-primary hover:bg-light-surface-container dark:hover:bg-dark-surface-container font-label text-label-sm transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <MaterialIcon name="add" size={14} />
+                  <span>Nueva</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsEditingCats((v) => !v)}
+                  className={`inline-flex items-center gap-1 px-gutter-sm py-0.5 rounded-full font-label text-label-sm transition-colors whitespace-nowrap cursor-pointer ${
+                    isEditingCats
+                      ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
+                      : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
+                  }`}
+                >
+                  <MaterialIcon
+                    name={isEditingCats ? 'check' : 'edit'}
+                    size={13}
+                  />
+                  <span>{isEditingCats ? 'Listo' : 'Editar'}</span>
+                </button>
+              </div>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-gutter-xs">
+            {activeItems.map((item) => {
+              const selected = !isEditingCats && item.name === category;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() =>
+                    isEditingCats
+                      ? openEditCatModal(item)
+                      : setCategory(item.name)
+                  }
+                  className={`inline-flex items-center gap-1.5 px-gutter-sm py-gutter-xs rounded-full font-label text-label-sm transition-colors duration-state-change whitespace-nowrap cursor-pointer ${
+                    isEditingCats
+                      ? 'bg-light-surface-container-low dark:bg-dark-surface-container border border-dashed border-light-outline dark:border-dark-outline text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high'
+                      : selected
+                        ? cfg.chipSelectedClass
+                        : 'bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high'
+                  }`}
+                >
+                  <MaterialIcon name={item.icon} size={15} />
+                  <span>{item.name}</span>
+                  {isEditingCats && (
+                    <MaterialIcon
+                      name="edit"
+                      size={12}
+                      className="opacity-65"
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* Note & Recurring */}
@@ -370,6 +508,16 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({
           <MaterialIcon name="check" size={18} />
           <span>{cfg.cta}</span>
         </button>
+
+        <CategoryEditorModal
+          open={catModalOpen}
+          type={type}
+          editingCategory={editingCat}
+          canDelete={customForType.length > 1}
+          onClose={() => setCatModalOpen(false)}
+          onSave={handleSaveCategoryModal}
+          onDelete={handleDeleteCategoryModal}
+        />
       </div>
     );
   }
@@ -489,32 +637,74 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({
 
         {/* Category / Goal Chips */}
         <section className="flex flex-col gap-gutter-sm">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-gutter-xs">
             <h2 className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">
               {cfg.heading}
             </h2>
-            <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Toca para elegir
-            </span>
+            {canCustomizeCats ? (
+              <div className="flex items-center gap-gutter-xs">
+                <button
+                  type="button"
+                  onClick={openNewCatModal}
+                  aria-label="Agregar categoría"
+                  className="inline-flex items-center gap-1 px-gutter-sm py-0.5 rounded-full text-light-primary dark:text-dark-primary hover:bg-light-surface-container dark:hover:bg-dark-surface-container font-label text-label-sm transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <MaterialIcon name="add" size={15} />
+                  <span>Nueva</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsEditingCats((v) => !v)}
+                  className={`inline-flex items-center gap-1 px-gutter-sm py-0.5 rounded-full font-label text-label-sm transition-colors whitespace-nowrap cursor-pointer ${
+                    isEditingCats
+                      ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
+                      : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
+                  }`}
+                >
+                  <MaterialIcon
+                    name={isEditingCats ? 'check' : 'edit'}
+                    size={14}
+                  />
+                  <span>{isEditingCats ? 'Listo' : 'Editar'}</span>
+                </button>
+              </div>
+            ) : (
+              <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Toca para elegir
+              </span>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-gutter-sm">
-            {cfg.items.map((item) => {
-              const selected = item.name === category;
+            {activeItems.map((item) => {
+              const selected = !isEditingCats && item.name === category;
               return (
                 <button
-                  key={item.name}
+                  key={item.id}
                   type="button"
                   aria-pressed={selected}
-                  onClick={() => setCategory(item.name)}
+                  onClick={() =>
+                    isEditingCats
+                      ? openEditCatModal(item)
+                      : setCategory(item.name)
+                  }
                   className={`inline-flex items-center gap-gutter-xs min-h-[44px] px-gutter-md py-gutter-sm rounded-full border font-label text-label-lg transition-colors duration-state-change whitespace-nowrap cursor-pointer ${
-                    selected
-                      ? cfg.chipSelectedClass
-                      : 'bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant border-light-outline-variant dark:border-dark-outline-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high'
+                    isEditingCats
+                      ? 'bg-light-surface-container-low dark:bg-dark-surface-container border-dashed border-light-outline dark:border-dark-outline text-light-on-surface dark:text-dark-on-surface'
+                      : selected
+                        ? cfg.chipSelectedClass
+                        : 'bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant border-light-outline-variant dark:border-dark-outline-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high'
                   }`}
                 >
                   <MaterialIcon name={item.icon} size={18} />
                   <span>{item.name}</span>
+                  {isEditingCats && (
+                    <MaterialIcon
+                      name="edit"
+                      size={14}
+                      className="opacity-65"
+                    />
+                  )}
                 </button>
               );
             })}
@@ -599,6 +789,16 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({
           <span>{cfg.cta}</span>
         </button>
       </footer>
+
+      <CategoryEditorModal
+        open={catModalOpen}
+        type={type}
+        editingCategory={editingCat}
+        canDelete={customForType.length > 1}
+        onClose={() => setCatModalOpen(false)}
+        onSave={handleSaveCategoryModal}
+        onDelete={handleDeleteCategoryModal}
+      />
     </div>
   );
 };

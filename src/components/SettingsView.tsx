@@ -1,7 +1,9 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
-import { PeriodId } from '../types/ambar';
+import { CategoryItem, MovementType, PeriodId } from '../types/ambar';
 import { formatBCVRate } from '../utils/format';
+import { CUSTOM_LOGO_STORAGE_KEY } from './AmbarLogo';
+import { CategoryEditorModal } from './CategoryEditorModal';
 import { MaterialIcon } from './MaterialIcon';
 
 interface SettingsViewProps {
@@ -11,10 +13,18 @@ interface SettingsViewProps {
   bcvRate: number;
   bcvUpdatedAt: string;
   bcvLoading: boolean;
+  categories: CategoryItem[];
   onRefreshBCV: () => void;
   onCyclePeriod: () => void;
   onToggleDarkMode: () => void;
   onToggleHideAmounts: () => void;
+  onAddCategory: (input: {
+    name: string;
+    icon: string;
+    type: MovementType;
+  }) => void;
+  onUpdateCategory: (id: string, patch: { name: string; icon: string }) => void;
+  onDeleteCategory: (id: string) => void;
   onExportJSON: () => void;
   onExportCSV: () => void;
   onRestoreJSON: (raw: string) => boolean;
@@ -29,10 +39,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   bcvRate,
   bcvUpdatedAt,
   bcvLoading,
+  categories,
   onRefreshBCV,
   onCyclePeriod,
   onToggleDarkMode,
   onToggleHideAmounts,
+  onAddCategory,
+  onUpdateCategory,
+  onDeleteCategory,
   onExportJSON,
   onExportCSV,
   onRestoreJSON,
@@ -43,6 +57,59 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [showGuideModal, setShowGuideModal] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const logoInputRef = useRef<HTMLInputElement | null>(null);
+  const [hasCustomLogo, setHasCustomLogo] = useState<boolean>(() => {
+    try {
+      return Boolean(localStorage.getItem(CUSTOM_LOGO_STORAGE_KEY));
+    } catch {
+      return false;
+    }
+  });
+
+  const [catTab, setCatTab] = useState<MovementType>('gasto');
+  const [catModalOpen, setCatModalOpen] = useState(false);
+  const [editingCat, setEditingCat] = useState<CategoryItem | null>(null);
+
+  const visibleCategories = useMemo(
+    () => categories.filter((c) => c.type === catTab),
+    [categories, catTab]
+  );
+
+  const openNewCatModal = () => {
+    setEditingCat(null);
+    setCatModalOpen(true);
+  };
+
+  const openEditCatModal = (cat: CategoryItem) => {
+    setEditingCat(cat);
+    setCatModalOpen(true);
+  };
+
+  const handleSaveCategory = (data: { name: string; icon: string }) => {
+    if (editingCat) {
+      onUpdateCategory(editingCat.id, data);
+      triggerToast(`Categoría "${data.name}" actualizada`);
+    } else {
+      const duplicate = categories.some(
+        (c) =>
+          c.type === catTab &&
+          c.name.toLowerCase() === data.name.toLowerCase()
+      );
+      if (duplicate) {
+        triggerToast('Ya existe una categoría con ese nombre');
+        return;
+      }
+      onAddCategory({ name: data.name, icon: data.icon, type: catTab });
+      triggerToast(`Categoría "${data.name}" agregada`);
+    }
+    setCatModalOpen(false);
+  };
+
+  const handleDeleteCategory = (id: string) => {
+    onDeleteCategory(id);
+    setCatModalOpen(false);
+    triggerToast('Categoría eliminada');
+  };
 
   const triggerToast = (msg: string) => {
     setToastMsg(msg);
@@ -80,6 +147,40 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     e.target.value = '';
   };
 
+  const handleLogoFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = String(reader.result || '');
+      if (!dataUrl.startsWith('data:image/')) {
+        triggerToast('Selecciona una imagen PNG, SVG o JPG');
+        return;
+      }
+      try {
+        localStorage.setItem(CUSTOM_LOGO_STORAGE_KEY, dataUrl);
+        setHasCustomLogo(true);
+        window.dispatchEvent(new Event('ambar-logo-updated'));
+        triggerToast('Logo actualizado correctamente');
+      } catch {
+        triggerToast('La imagen es demasiado grande para guardar localmente');
+      }
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  const handleResetLogo = () => {
+    try {
+      localStorage.removeItem(CUSTOM_LOGO_STORAGE_KEY);
+      setHasCustomLogo(false);
+      window.dispatchEvent(new Event('ambar-logo-updated'));
+      triggerToast('Restaurado enlace original de Stitch');
+    } catch {
+      // Ignore
+    }
+  };
+
   const formattedUpdated = (() => {
     try {
       const d = new Date(bcvUpdatedAt);
@@ -94,6 +195,99 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     }
   })();
 
+  const catBadgeStyle = (t: MovementType) => {
+    if (t === 'ingreso')
+      return 'bg-income-bg dark:bg-dark-income-bg text-income-fg dark:text-dark-income-fg';
+    if (t === 'ahorro')
+      return 'bg-saving-bg dark:bg-dark-saving-bg text-saving-fg dark:text-dark-saving-fg';
+    return 'bg-expense-bg dark:bg-dark-expense-bg text-expense-fg dark:text-dark-expense-fg';
+  };
+
+  const renderCategoriesCustomizer = () => (
+    <section
+      aria-label="Personalizar categorías"
+      className="flex flex-col gap-gutter-xs"
+    >
+      <div className="flex items-center justify-between px-gutter-xs">
+        <h2 className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+          Personalizar categorías
+        </h2>
+        <button
+          type="button"
+          onClick={openNewCatModal}
+          className="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm hover:bg-light-primary-container dark:hover:bg-dark-primary-container dark:hover:text-dark-on-primary-container transition-colors whitespace-nowrap cursor-pointer"
+        >
+          <MaterialIcon name="add" size={15} />
+          <span>Nueva</span>
+        </button>
+      </div>
+
+      <div className="rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
+        <div
+          role="tablist"
+          aria-label="Tipo de categoría"
+          className="grid grid-cols-3 gap-gutter-xs p-gutter-xs rounded-full bg-light-surface-container-high dark:bg-dark-surface-container"
+        >
+          {(
+            [
+              { id: 'gasto', label: 'Gastos' },
+              { id: 'ingreso', label: 'Ingresos' },
+              { id: 'ahorro', label: 'Ahorros' },
+            ] as const
+          ).map((t) => {
+            const active = catTab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setCatTab(t.id)}
+                className={`py-gutter-xs px-gutter-sm rounded-full font-label text-label-sm transition-colors whitespace-nowrap cursor-pointer ${
+                  active
+                    ? catBadgeStyle(t.id)
+                    : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
+                }`}
+              >
+                {t.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex flex-wrap gap-gutter-xs">
+          {visibleCategories.map((cat) => (
+            <button
+              key={cat.id}
+              type="button"
+              onClick={() => openEditCatModal(cat)}
+              aria-label={`Editar ${cat.name}`}
+              className="inline-flex items-center gap-gutter-xs min-h-[38px] px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-primary dark:hover:border-dark-primary transition-colors cursor-pointer"
+            >
+              <span
+                className={`w-6 h-6 rounded-full inline-flex items-center justify-center ${catBadgeStyle(cat.type)}`}
+              >
+                <MaterialIcon name={cat.icon} size={14} />
+              </span>
+              <span className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">
+                {cat.name}
+              </span>
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={openNewCatModal}
+            aria-label="Agregar categoría"
+            className="inline-flex items-center gap-gutter-xs min-h-[38px] px-gutter-md py-gutter-xs rounded-full border border-dashed border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm hover:border-light-primary hover:text-light-primary dark:hover:border-dark-primary dark:hover:text-dark-primary transition-colors cursor-pointer"
+          >
+            <MaterialIcon name="add" size={16} />
+            <span>Nueva</span>
+          </button>
+        </div>
+      </div>
+    </section>
+  );
+
   return (
     <>
       <input
@@ -102,6 +296,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         accept="application/json,.json"
         className="hidden"
         onChange={handleFileChange}
+      />
+      <input
+        ref={logoInputRef}
+        type="file"
+        accept="image/png,image/jpeg,image/webp,image/svg+xml"
+        className="hidden"
+        onChange={handleLogoFileChange}
       />
 
       {/* MOBILE VIEW (< lg) */}
@@ -271,6 +472,42 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   />
                 </button>
               </div>
+
+              <div className="p-gutter-md flex items-center justify-between gap-gutter-sm">
+                <div className="flex items-center gap-gutter-sm min-w-0">
+                  <span className="w-9 h-9 shrink-0 rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant inline-flex items-center justify-center">
+                    <MaterialIcon name="image" size={18} />
+                  </span>
+                  <div className="flex flex-col min-w-0">
+                    <span className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
+                      Logo de Ambar
+                    </span>
+                    <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
+                      {hasCustomLogo
+                        ? 'Imagen personalizada guardada'
+                        : 'Enlace de Stitch (sube logo_ambar.png si no carga)'}
+                    </span>
+                  </div>
+                </div>
+                <div className="flex items-center gap-gutter-xs shrink-0">
+                  {hasCustomLogo && (
+                    <button
+                      type="button"
+                      onClick={handleResetLogo}
+                      className="min-h-[36px] px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm cursor-pointer"
+                    >
+                      Restaurar
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => logoInputRef.current?.click()}
+                    className="min-h-[36px] px-gutter-md py-gutter-xs rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-primary dark:text-dark-primary font-label text-label-sm hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high cursor-pointer"
+                  >
+                    Subir logo
+                  </button>
+                </div>
+              </div>
             </div>
           </section>
 
@@ -307,6 +544,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </button>
             </div>
           </section>
+
+          {/* Custom Categories Section */}
+          {renderCategoriesCustomizer()}
 
           {/* Backup & Export Section */}
           <section className="flex flex-col gap-gutter-xs">
@@ -546,6 +786,37 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
 
           <div className="p-gutter-md flex items-center justify-between gap-gutter-sm">
+            <div className="flex flex-col">
+              <span className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
+                Logo de Ambar
+              </span>
+              <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                {hasCustomLogo
+                  ? 'Usando imagen personalizada guardada localmente'
+                  : 'Usando enlace de Stitch (si Google lo bloquea, sube tu logo_ambar.png)'}
+              </span>
+            </div>
+            <div className="flex items-center gap-gutter-xs shrink-0">
+              {hasCustomLogo && (
+                <button
+                  type="button"
+                  onClick={handleResetLogo}
+                  className="px-gutter-md py-gutter-xs rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high cursor-pointer"
+                >
+                  Restaurar Stitch
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => logoInputRef.current?.click()}
+                className="px-gutter-md py-gutter-xs rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-primary dark:text-dark-primary font-label text-label-sm hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high cursor-pointer"
+              >
+                Subir logo_ambar.png
+              </button>
+            </div>
+          </div>
+
+          <div className="p-gutter-md flex items-center justify-between gap-gutter-sm">
             <span className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
               Respaldo y datos
             </span>
@@ -580,6 +851,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
           </div>
         </div>
+
+        {/* Desktop Personalizar categorías */}
+        {renderCategoriesCustomizer()}
 
         {toastMsg && (
           <div
@@ -632,6 +906,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </div>
       )}
+
+      <CategoryEditorModal
+        open={catModalOpen}
+        type={editingCat ? editingCat.type : catTab}
+        editingCategory={editingCat}
+        canDelete={visibleCategories.length > 1}
+        onClose={() => setCatModalOpen(false)}
+        onSave={handleSaveCategory}
+        onDelete={handleDeleteCategory}
+      />
     </>
   );
 };

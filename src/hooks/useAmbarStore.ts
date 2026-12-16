@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { INITIAL_AMBAR_STATE } from '../data/seedData';
+import { DEFAULT_CATEGORIES, INITIAL_AMBAR_STATE } from '../data/seedData';
 import {
   AmbarState,
   BudgetLimit,
+  CategoryItem,
   CurrencyCode,
+  DueBill,
   FixedMovement,
   MovementType,
   PeriodId,
@@ -33,6 +35,10 @@ function loadInitialState(): AmbarState {
         ...INITIAL_AMBAR_STATE.settings,
         ...(parsed.settings || {}),
       },
+      categories:
+        Array.isArray(parsed.categories) && parsed.categories.length > 0
+          ? parsed.categories
+          : DEFAULT_CATEGORIES,
     };
   } catch {
     return INITIAL_AMBAR_STATE;
@@ -178,7 +184,13 @@ export function useAmbarStore() {
       const time = `${String(now.getHours()).padStart(2, '0')}:${String(
         now.getMinutes()
       ).padStart(2, '0')}`;
-      const icon = getCategoryIcon(input.category, input.type);
+      const matchedCat = state.categories.find(
+        (c) =>
+          c.type === input.type &&
+          c.name.toLowerCase() === input.category.toLowerCase()
+      );
+      const icon =
+        matchedCat?.icon || getCategoryIcon(input.category, input.type);
 
       const newTx: Transaction = {
         id: `tx-${Date.now()}`,
@@ -246,10 +258,15 @@ export function useAmbarStore() {
           if (tx.id !== id) return tx;
           const nextType = patch.type ?? tx.type;
           const nextCategory = patch.category ?? tx.category;
+          const matchedCat = prev.categories.find(
+            (c) =>
+              c.type === nextType &&
+              c.name.toLowerCase() === nextCategory.toLowerCase()
+          );
           return {
             ...tx,
             ...patch,
-            icon: getCategoryIcon(nextCategory, nextType),
+            icon: matchedCat?.icon || getCategoryIcon(nextCategory, nextType),
           };
         }),
       }));
@@ -341,6 +358,127 @@ export function useAmbarStore() {
     }));
   }, []);
 
+  const addDueBill = useCallback(
+    (input: {
+      name: string;
+      dueText: string;
+      amount: number;
+      category: string;
+    }) => {
+      if (input.amount <= 0 || !input.name.trim()) return;
+      setState((prev) => {
+        const matchedCat = prev.categories.find(
+          (c) =>
+            c.type === 'gasto' &&
+            c.name.toLowerCase() === input.category.toLowerCase()
+        );
+        const newBill: DueBill = {
+          id: `due-${Date.now()}`,
+          name: input.name.trim(),
+          dueText: input.dueText.trim() || 'Esta semana',
+          amount: input.amount,
+          category: input.category,
+          icon: matchedCat?.icon || getCategoryIcon(input.category, 'gasto'),
+          tone: prev.dueBills.length % 2 === 0 ? 'butter' : 'expense',
+          paidPeriods: [],
+        };
+        return {
+          ...prev,
+          dueBills: [newBill, ...prev.dueBills],
+        };
+      });
+    },
+    []
+  );
+
+  const addCategory = useCallback(
+    (input: { name: string; icon: string; type: MovementType }) => {
+      const cleanName = input.name.trim();
+      if (!cleanName) return;
+      setState((prev) => {
+        const duplicate = prev.categories.some(
+          (c) =>
+            c.type === input.type &&
+            c.name.toLowerCase() === cleanName.toLowerCase()
+        );
+        if (duplicate) return prev;
+        const newCat: CategoryItem = {
+          id: `cat-${Date.now()}`,
+          name: cleanName,
+          icon: input.icon || getCategoryIcon(cleanName, input.type),
+          type: input.type,
+        };
+        return {
+          ...prev,
+          categories: [...prev.categories, newCat],
+        };
+      });
+    },
+    []
+  );
+
+  const updateCategory = useCallback(
+    (id: string, patch: { name: string; icon: string }) => {
+      const cleanName = patch.name.trim();
+      if (!cleanName) return;
+      setState((prev) => {
+        const target = prev.categories.find((c) => c.id === id);
+        if (!target) return prev;
+        const oldName = target.name;
+        const nextIcon = patch.icon || target.icon;
+
+        return {
+          ...prev,
+          categories: prev.categories.map((c) =>
+            c.id === id ? { ...c, name: cleanName, icon: nextIcon } : c
+          ),
+          transactions: prev.transactions.map((tx) =>
+            tx.type === target.type && tx.category === oldName
+              ? { ...tx, category: cleanName, icon: nextIcon }
+              : tx
+          ),
+          budgets:
+            target.type === 'gasto'
+              ? prev.budgets.map((b) =>
+                  b.category === oldName
+                    ? { ...b, category: cleanName, icon: nextIcon }
+                    : b
+                )
+              : prev.budgets,
+          fixedMovements: prev.fixedMovements.map((f) =>
+            f.type === target.type && f.category === oldName
+              ? { ...f, category: cleanName, icon: nextIcon }
+              : f
+          ),
+          dueBills:
+            target.type === 'gasto'
+              ? prev.dueBills.map((d) =>
+                  d.category === oldName
+                    ? { ...d, category: cleanName, icon: nextIcon }
+                    : d
+                )
+              : prev.dueBills,
+        };
+      });
+    },
+    []
+  );
+
+  const deleteCategory = useCallback((id: string) => {
+    setState((prev) => {
+      const target = prev.categories.find((c) => c.id === id);
+      if (!target) return prev;
+      const sameTypeCount = prev.categories.filter(
+        (c) => c.type === target.type
+      ).length;
+      if (sameTypeCount <= 1) return prev;
+      return {
+        ...prev,
+        categories: prev.categories.filter((c) => c.id !== id),
+      };
+    });
+  }, []);
+
   const payDueBill = useCallback((billId: string) => {
     const now = new Date();
     const time = `${String(now.getHours()).padStart(2, '0')}:${String(
@@ -420,6 +558,10 @@ export function useAmbarStore() {
           ...INITIAL_AMBAR_STATE.settings,
           ...(parsed.settings || {}),
         },
+        categories:
+          Array.isArray(parsed.categories) && parsed.categories.length > 0
+            ? parsed.categories
+            : DEFAULT_CATEGORIES,
       });
       return true;
     } catch {
@@ -448,7 +590,11 @@ export function useAmbarStore() {
     addBudget,
     addFixed,
     toggleFixed,
+    addDueBill,
     payDueBill,
+    addCategory,
+    updateCategory,
+    deleteCategory,
     exportBackupJSON,
     exportTransactionsCSV,
     restoreBackupJSON,

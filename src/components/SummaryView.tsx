@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   BudgetLimit,
+  CategoryItem,
   CurrencyCode,
   DueBill,
   MovementType,
@@ -11,8 +12,10 @@ import {
 import {
   formatBCVRate,
   formatCurrency,
+  formatNumberVE,
   formatSignedMovement,
   formatUSD,
+  parseFormattedAmount,
 } from '../utils/format';
 import { AmbarLogo } from './AmbarLogo';
 import { MaterialIcon } from './MaterialIcon';
@@ -37,6 +40,7 @@ interface SummaryViewProps {
     savingPct: number;
     freePct: number;
   };
+  categories: CategoryItem[];
   budgets: (BudgetLimit & { spent: number; pct: number })[];
   goals: SavingsGoal[];
   totalGoalsSaved: number;
@@ -52,10 +56,23 @@ interface SummaryViewProps {
     dateGroup: string;
     recurring: boolean;
   }) => void;
+  onAddDueBill: (input: {
+    name: string;
+    dueText: string;
+    amount: number;
+    category: string;
+  }) => void;
   onPayBill: (billId: string) => void;
   onNavigateMovimientos: (txId?: string) => void;
   onNavigateRegistro: () => void;
   onNavigatePlanificacion: () => void;
+  onAddCategory: (input: {
+    name: string;
+    icon: string;
+    type: MovementType;
+  }) => void;
+  onUpdateCategory: (id: string, patch: { name: string; icon: string }) => void;
+  onDeleteCategory: (id: string) => void;
 }
 
 export const SummaryView: React.FC<SummaryViewProps> = ({
@@ -69,6 +86,7 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
   bcvError,
   onRefreshBCV,
   summary,
+  categories,
   budgets,
   goals,
   totalGoalsSaved,
@@ -77,12 +95,65 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
   onCyclePeriod,
   onToggleDarkMode,
   onSaveMovement,
+  onAddDueBill,
   onPayBill,
   onNavigateMovimientos,
   onNavigateRegistro,
   onNavigatePlanificacion,
+  onAddCategory,
+  onUpdateCategory,
+  onDeleteCategory,
 }) => {
   const [peekAmounts, setPeekAmounts] = useState(false);
+  const [isAddBillOpen, setIsAddBillOpen] = useState(false);
+  const [billName, setBillName] = useState('');
+  const [billDueText, setBillDueText] = useState('');
+  const [billAmountStr, setBillAmountStr] = useState('0');
+  const expenseCategories = categories.filter((c) => c.type === 'gasto');
+  const [billCategory, setBillCategory] = useState(
+    expenseCategories[0]?.name || 'Hogar'
+  );
+
+  const normalizeInputAmount = (raw: string): string => {
+    const cleaned = raw.replace(/\./g, '').replace(/[^\d,]/g, '');
+    if (cleaned === '') return '0';
+    const commaIdx = cleaned.indexOf(',');
+    if (commaIdx !== -1) {
+      const intNum = parseInt(cleaned.slice(0, commaIdx) || '0', 10) || 0;
+      const decRaw = cleaned
+        .slice(commaIdx + 1)
+        .replace(/,/g, '')
+        .slice(0, 2);
+      return `${formatNumberVE(intNum, 0)},${decRaw}`;
+    }
+    const num = parseInt(cleaned, 10) || 0;
+    return formatNumberVE(num, 0);
+  };
+
+  const openAddBillModal = () => {
+    setBillName('');
+    setBillDueText('');
+    setBillAmountStr('0');
+    setBillCategory(
+      expenseCategories.find((c) => c.name === 'Hogar')?.name ||
+        expenseCategories[0]?.name ||
+        'Hogar'
+    );
+    setIsAddBillOpen(true);
+  };
+
+  const handleConfirmAddBill = (e: React.FormEvent) => {
+    e.preventDefault();
+    const amount = parseFormattedAmount(billAmountStr);
+    if (!billName.trim() || amount <= 0) return;
+    onAddDueBill({
+      name: billName.trim(),
+      dueText: billDueText.trim() || 'Esta semana',
+      amount,
+      category: billCategory,
+    });
+    setIsAddBillOpen(false);
+  };
 
   const totalPatrimonioBs = summary.available + totalGoalsSaved;
 
@@ -510,16 +581,21 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
           aria-labelledby="mob-due-heading"
           className="flex flex-col gap-gutter-sm"
         >
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-gutter-sm">
             <h2
               id="mob-due-heading"
               className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface"
             >
               Próximos vencimientos
             </h2>
-            <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Esta semana
-            </span>
+            <button
+              type="button"
+              onClick={openAddBillModal}
+              className="min-h-[34px] inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-primary dark:text-dark-primary font-label text-label-sm hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <MaterialIcon name="add" size={16} />
+              <span>Agregar</span>
+            </button>
           </div>
 
           <div className="rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
@@ -843,8 +919,12 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
             hideAmounts={hideAmounts}
             darkMode={darkMode}
             bcvRate={bcvRate}
+            categories={categories}
             budgets={budgets}
             goals={goals}
+            onAddCategory={onAddCategory}
+            onUpdateCategory={onUpdateCategory}
+            onDeleteCategory={onDeleteCategory}
             onSaveMovement={onSaveMovement}
           />
 
@@ -913,13 +993,18 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
 
           {/* Próximos vencimientos */}
           <div className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-gutter-sm">
               <h2 className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">
                 Próximos vencimientos
               </h2>
-              <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                Esta semana
-              </span>
+              <button
+                type="button"
+                onClick={openAddBillModal}
+                className="min-h-[34px] inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-primary dark:text-dark-primary font-label text-label-sm hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <MaterialIcon name="add" size={16} />
+                <span>Agregar</span>
+              </button>
             </div>
 
             <div className="divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
@@ -978,6 +1063,119 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
           </div>
         </div>
       </section>
+
+      {/* Modal: Agregar próximo vencimiento */}
+      {isAddBillOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4"
+          onClick={() => setIsAddBillOpen(false)}
+        >
+          <form
+            onSubmit={handleConfirmAddBill}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-lg flex flex-col gap-gutter-md"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
+                Nuevo vencimiento
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsAddBillOpen(false)}
+                aria-label="Cerrar"
+                className="w-9 h-9 rounded-full inline-flex items-center justify-center bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high cursor-pointer"
+              >
+                <MaterialIcon name="close" size={18} />
+              </button>
+            </div>
+
+            <label className="flex flex-col gap-gutter-xs">
+              <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Nombre del pago
+              </span>
+              <input
+                type="text"
+                required
+                value={billName}
+                onChange={(e) => setBillName(e.target.value)}
+                placeholder="Ej. Electricidad, Internet, Condominio"
+                className="w-full px-gutter-md py-gutter-sm rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-md text-light-on-surface dark:text-dark-on-surface"
+              />
+            </label>
+
+            <label className="flex flex-col gap-gutter-xs">
+              <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Monto (Bs.) · ≈{' '}
+                {formatUSD(parseFormattedAmount(billAmountStr), bcvRate)}
+              </span>
+              <input
+                type="text"
+                required
+                inputMode="decimal"
+                value={billAmountStr}
+                onFocus={(e) => {
+                  if (billAmountStr === '0') e.target.select();
+                }}
+                onChange={(e) =>
+                  setBillAmountStr(normalizeInputAmount(e.target.value))
+                }
+                className="w-full px-gutter-md py-gutter-sm rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums"
+              />
+            </label>
+
+            <div className="grid grid-cols-2 gap-gutter-sm">
+              <label className="flex flex-col gap-gutter-xs">
+                <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Fecha o aviso
+                </span>
+                <input
+                  type="text"
+                  value={billDueText}
+                  onChange={(e) => setBillDueText(e.target.value)}
+                  placeholder="Ej. Vence en 5 días"
+                  className="w-full px-gutter-md py-gutter-sm rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-md text-light-on-surface dark:text-dark-on-surface"
+                />
+              </label>
+
+              <label className="flex flex-col gap-gutter-xs">
+                <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Categoría
+                </span>
+                <select
+                  value={billCategory}
+                  onChange={(e) => setBillCategory(e.target.value)}
+                  className="w-full px-gutter-md py-gutter-sm rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-md text-light-on-surface dark:text-dark-on-surface"
+                >
+                  {(expenseCategories.length > 0
+                    ? expenseCategories
+                    : [{ id: 'fallback-hogar', name: 'Hogar' }]
+                  ).map((cat) => (
+                    <option key={cat.id} value={cat.name}>
+                      {cat.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            <div className="flex items-center gap-gutter-sm pt-gutter-xs">
+              <button
+                type="button"
+                onClick={() => setIsAddBillOpen(false)}
+                className="flex-1 min-h-[44px] px-gutter-md py-gutter-sm rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface font-label text-label-lg cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                className="flex-1 min-h-[44px] px-gutter-md py-gutter-sm rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg cursor-pointer"
+              >
+                Guardar
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </>
   );
 };

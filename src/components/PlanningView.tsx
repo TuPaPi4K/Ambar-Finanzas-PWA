@@ -534,23 +534,98 @@ export const PlanningView: React.FC<PlanningViewProps> = ({
       </div>
 
       {/* DESKTOP VIEW (>= lg) */}
-      <section className="hidden lg:flex flex-col gap-gutter-md">
-        <header className="flex items-center justify-between">
-          <h1 className="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">
-            Metas, límites y fijos
-          </h1>
+      <section className="hidden lg:flex flex-col gap-gutter-lg">
+        <header className="flex items-center justify-between gap-gutter-md">
+          <div className="flex flex-col gap-gutter-xs">
+            <h1 className="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">
+              Metas, límites y fijos
+            </h1>
+            <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Planificación financiera · {period}
+            </span>
+          </div>
           <button
             type="button"
             onClick={() => openCreateModal('metas')}
-            className="min-h-[44px] px-gutter-md py-gutter-sm rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg hover:bg-light-primary-container dark:hover:bg-dark-primary-container dark:hover:text-dark-on-primary-container transition-colors cursor-pointer"
+            className="min-h-[44px] inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg hover:bg-light-primary-container dark:hover:bg-dark-primary-container dark:hover:text-dark-on-primary-container transition-colors cursor-pointer"
           >
-            + Nuevo
+            <MaterialIcon name="add" size={18} />
+            <span>Nuevo</span>
           </button>
         </header>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-gutter-md items-start">
+        {/* Desktop Summary Strip */}
+        <div className="grid grid-cols-3 gap-gutter-md">
+          <div className="rounded-xl bg-saving-bg dark:bg-dark-saving-bg text-saving-fg dark:text-dark-saving-fg p-gutter-md flex items-center justify-between gap-gutter-sm">
+            <div className="flex flex-col gap-gutter-xs min-w-0">
+              <span className="font-label text-label-sm">
+                Total en alcancías
+              </span>
+              <span className="font-headline text-headline-lg tabular-nums truncate">
+                {formatCurrency(totalGoalsSaved, currency, hideAmounts)}
+              </span>
+              <span className="font-mono text-label-sm opacity-85 tabular-nums">
+                ≈ {formatUSD(totalGoalsSaved, bcvRate, hideAmounts)} (BCV)
+              </span>
+            </div>
+            <span className="w-11 h-11 shrink-0 rounded-full bg-light-surface-container-lowest/80 dark:bg-dark-surface-container-low/80 text-saving-fg dark:text-dark-saving-fg inline-flex items-center justify-center">
+              <MaterialIcon name="savings" size={22} />
+            </span>
+          </div>
+
+          <div className="rounded-xl bg-expense-bg dark:bg-dark-expense-bg text-expense-fg dark:text-dark-expense-fg p-gutter-md flex flex-col justify-between gap-gutter-xs">
+            <div className="flex items-start justify-between gap-gutter-sm">
+              <div className="flex flex-col gap-gutter-xs min-w-0">
+                <span className="font-label text-label-sm">
+                  Límites del mes
+                </span>
+                <span className="font-headline text-headline-lg tabular-nums truncate">
+                  {formatCurrency(
+                    budgetTotals.totalLimit,
+                    currency,
+                    hideAmounts
+                  )}
+                </span>
+              </div>
+              <span className="px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container-lowest/80 dark:bg-dark-surface-container-low/80 font-label text-label-sm tabular-nums shrink-0">
+                {budgetTotals.pct}% usado
+              </span>
+            </div>
+            <div className="flex flex-col gap-1">
+              <div className="w-full h-2 rounded-full bg-light-surface-container-lowest/60 dark:bg-dark-surface-container-low/60 overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-light-secondary dark:bg-dark-secondary transition-all duration-300"
+                  style={{ width: `${budgetTotals.pct}%` }}
+                />
+              </div>
+              <span className="font-mono text-label-sm opacity-85 tabular-nums">
+                Gastado: {formatCurrency(budgetTotals.totalSpent, currency, hideAmounts)}
+              </span>
+            </div>
+          </div>
+
+          <div className="rounded-xl bg-income-bg dark:bg-dark-income-bg text-income-fg dark:text-dark-income-fg p-gutter-md flex items-center justify-between gap-gutter-sm">
+            <div className="flex flex-col gap-gutter-xs min-w-0">
+              <span className="font-label text-label-sm">
+                Balance fijo mensual
+              </span>
+              <span className="font-headline text-headline-lg tabular-nums truncate">
+                {fixedSummary.net >= 0 ? '+ ' : ''}
+                {formatCurrency(fixedSummary.net, currency, hideAmounts)}
+              </span>
+              <span className="font-mono text-label-sm opacity-85 tabular-nums">
+                ≈ {formatUSD(fixedSummary.net, bcvRate, hideAmounts)} (BCV)
+              </span>
+            </div>
+            <span className="px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container-lowest/80 dark:bg-dark-surface-container-low/80 font-label text-label-sm shrink-0">
+              {fixedSummary.activeCount} activos
+            </span>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-gutter-md items-start">
           {/* Alcancías */}
-          <div className="rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-md">
+          <div className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-md">
             <div className="flex items-center justify-between">
               <h2 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
                 Alcancías
@@ -558,52 +633,113 @@ export const PlanningView: React.FC<PlanningViewProps> = ({
               <button
                 type="button"
                 onClick={() => openCreateModal('metas')}
-                className="font-label text-label-sm text-light-primary dark:text-dark-primary hover:underline cursor-pointer"
+                className="inline-flex items-center gap-1 px-gutter-sm py-1 rounded-full bg-light-surface-container dark:bg-dark-surface-container font-label text-label-sm text-light-primary dark:text-dark-primary hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high cursor-pointer"
               >
-                + Meta
+                <MaterialIcon name="add" size={15} />
+                <span>Meta</span>
               </button>
             </div>
-            {goals.map((g) => {
-              const pct =
-                g.target > 0
-                  ? Math.min(100, Math.round((g.saved / g.target) * 100))
-                  : 0;
-              const toneCls =
-                g.tone === 'saving'
-                  ? 'bg-saving-bg dark:bg-dark-saving-bg text-saving-fg dark:text-dark-saving-fg'
-                  : 'bg-butter-bg dark:bg-dark-butter-bg text-butter-fg dark:text-dark-butter-fg';
-              return (
-                <div
-                  key={g.id}
-                  className={`rounded-md p-gutter-md flex flex-col gap-gutter-xs ${toneCls}`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-title text-title-md">{g.name}</span>
+
+            <div className="flex flex-col gap-gutter-sm">
+              {goals.map((g) => {
+                const pct =
+                  g.target > 0
+                    ? Math.min(100, Math.round((g.saved / g.target) * 100))
+                    : 0;
+                const missing = Math.max(0, g.target - g.saved);
+                const badgeCls =
+                  g.tone === 'saving'
+                    ? 'bg-saving-bg dark:bg-dark-saving-bg text-saving-fg dark:text-dark-saving-fg'
+                    : 'bg-butter-bg dark:bg-dark-butter-bg text-butter-fg dark:text-dark-butter-fg';
+                const barCls =
+                  g.tone === 'saving'
+                    ? 'bg-light-primary dark:bg-dark-primary'
+                    : 'bg-light-tertiary dark:bg-dark-tertiary';
+
+                return (
+                  <div
+                    key={g.id}
+                    className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm"
+                  >
+                    <div className="flex items-center justify-between gap-gutter-xs">
+                      <div className="flex items-center gap-gutter-sm min-w-0">
+                        <span
+                          className={`w-9 h-9 shrink-0 rounded-full inline-flex items-center justify-center ${badgeCls}`}
+                        >
+                          <MaterialIcon name={g.icon} size={18} />
+                        </span>
+                        <div className="flex flex-col min-w-0">
+                          <span className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">
+                            {g.name}
+                          </span>
+                          <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                            {missing > 0
+                              ? `Faltan ${formatCurrency(missing, currency, hideAmounts)}`
+                              : 'Meta completada'}
+                          </span>
+                        </div>
+                      </div>
+                      <span
+                        className={`px-gutter-sm py-0.5 rounded-full font-label text-label-sm tabular-nums shrink-0 ${badgeCls}`}
+                      >
+                        {pct}%
+                      </span>
+                    </div>
+
+                    {/* Visual Progress Bar */}
+                    <div className="w-full h-2.5 rounded-full bg-light-surface-container-highest dark:bg-dark-surface-container-highest overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all duration-300 ${barCls}`}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+
+                    {/* Visual Aportado vs Meta establecida */}
+                    <div className="grid grid-cols-2 gap-gutter-xs pt-gutter-xs">
+                      <div className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low px-gutter-sm py-gutter-xs flex flex-col">
+                        <span className="font-label text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                          Aportado
+                        </span>
+                        <span className="font-mono text-mono-md font-semibold text-light-on-surface dark:text-dark-on-surface tabular-nums truncate">
+                          {formatCurrency(g.saved, currency, hideAmounts)}
+                        </span>
+                        <span className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                          {formatUSD(g.saved, bcvRate, hideAmounts)}
+                        </span>
+                      </div>
+
+                      <div className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low px-gutter-sm py-gutter-xs flex flex-col items-end text-right">
+                        <span className="font-label text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                          Meta establecida
+                        </span>
+                        <span className="font-mono text-mono-md font-semibold text-light-on-surface dark:text-dark-on-surface tabular-nums truncate">
+                          {formatCurrency(g.target, currency, hideAmounts)}
+                        </span>
+                        <span className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                          {formatUSD(g.target, bcvRate, hideAmounts)}
+                        </span>
+                      </div>
+                    </div>
+
                     <button
                       type="button"
                       onClick={() => {
                         setContributingGoal(g);
                         setContribAmountStr('0');
                       }}
-                      className="px-gutter-sm py-0.5 rounded-full bg-light-surface-container-lowest/80 dark:bg-dark-surface-container-low/80 font-label text-label-sm hover:opacity-90 cursor-pointer"
+                      className="w-full min-h-[38px] inline-flex items-center justify-center gap-1 rounded-full bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant text-light-primary dark:text-dark-primary font-label text-label-sm hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors cursor-pointer"
                     >
-                      + Aportar
+                      <MaterialIcon name="add" size={16} />
+                      <span>Aportar a esta meta</span>
                     </button>
                   </div>
-                  <span className="font-mono text-mono-md tabular-nums">
-                    {formatCurrency(g.saved, currency, hideAmounts)} /{' '}
-                    {formatCurrency(g.target, currency, hideAmounts)} ({pct}%)
-                  </span>
-                  <span className="font-mono text-label-sm opacity-80 tabular-nums">
-                    ≈ {formatUSD(g.saved, bcvRate, hideAmounts)} BCV
-                  </span>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
 
           {/* Límites */}
-          <div className="rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-md">
+          <div className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-md">
             <div className="flex items-center justify-between">
               <h2 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
                 Límites del mes
@@ -611,28 +747,59 @@ export const PlanningView: React.FC<PlanningViewProps> = ({
               <button
                 type="button"
                 onClick={() => openCreateModal('presupuestos')}
-                className="font-label text-label-sm text-light-primary dark:text-dark-primary hover:underline cursor-pointer"
+                className="inline-flex items-center gap-1 px-gutter-sm py-1 rounded-full bg-light-surface-container dark:bg-dark-surface-container font-label text-label-sm text-light-primary dark:text-dark-primary hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high cursor-pointer"
               >
-                + Límite
+                <MaterialIcon name="add" size={15} />
+                <span>Límite</span>
               </button>
             </div>
+
             <div className="flex flex-col gap-gutter-sm">
               {budgets.map((b) => {
                 const c = budgetBarTone(b.tone);
+                const remaining = Math.max(0, b.limit - b.spent);
                 return (
-                  <div key={b.id} className="flex flex-col gap-gutter-xs">
-                    <div className="flex justify-between font-body text-body-md text-light-on-surface dark:text-dark-on-surface tabular-nums">
-                      <span>{b.category}</span>
-                      <span>
-                        {formatCurrency(b.spent, currency, hideAmounts)} /{' '}
-                        {formatCurrency(b.limit, currency, hideAmounts)}
+                  <div
+                    key={b.id}
+                    className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm"
+                  >
+                    <div className="flex items-center justify-between gap-gutter-xs">
+                      <div className="flex items-center gap-gutter-sm min-w-0">
+                        <span
+                          className={`w-9 h-9 shrink-0 rounded-full inline-flex items-center justify-center ${c.badge}`}
+                        >
+                          <MaterialIcon name={b.icon} size={18} />
+                        </span>
+                        <div className="flex flex-col min-w-0">
+                          <span className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">
+                            {b.category}
+                          </span>
+                          <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                            Quedan {formatCurrency(remaining, currency, hideAmounts)}
+                          </span>
+                        </div>
+                      </div>
+                      <span
+                        className={`px-gutter-sm py-0.5 rounded-full font-label text-label-sm tabular-nums shrink-0 ${c.badge}`}
+                      >
+                        {b.pct}%
                       </span>
                     </div>
-                    <div className="w-full h-2 rounded-full bg-light-surface-container dark:bg-dark-surface-container overflow-hidden">
+
+                    <div className="w-full h-2.5 rounded-full bg-light-surface-container-highest dark:bg-dark-surface-container-highest overflow-hidden">
                       <div
-                        className={`h-full rounded-full ${c.bar}`}
+                        className={`h-full rounded-full transition-all duration-300 ${c.bar}`}
                         style={{ width: `${b.pct}%` }}
                       />
+                    </div>
+
+                    <div className="flex items-center justify-between font-mono text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                      <span>
+                        Gastado: {formatCurrency(b.spent, currency, hideAmounts)}
+                      </span>
+                      <span>
+                        Tope: {formatCurrency(b.limit, currency, hideAmounts)}
+                      </span>
                     </div>
                   </div>
                 );
@@ -641,7 +808,7 @@ export const PlanningView: React.FC<PlanningViewProps> = ({
           </div>
 
           {/* Fijos */}
-          <div className="rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-md">
+          <div className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-md">
             <div className="flex items-center justify-between">
               <h2 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
                 Movimientos fijos
@@ -649,41 +816,77 @@ export const PlanningView: React.FC<PlanningViewProps> = ({
               <button
                 type="button"
                 onClick={() => openCreateModal('fijos')}
-                className="font-label text-label-sm text-light-primary dark:text-dark-primary hover:underline cursor-pointer"
+                className="inline-flex items-center gap-1 px-gutter-sm py-1 rounded-full bg-light-surface-container dark:bg-dark-surface-container font-label text-label-sm text-light-primary dark:text-dark-primary hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high cursor-pointer"
               >
-                + Fijo
+                <MaterialIcon name="add" size={15} />
+                <span>Fijo</span>
               </button>
             </div>
+
             <div className="flex flex-col gap-gutter-sm">
               {fixedMovements.map((f) => {
+                const iconCls =
+                  f.type === 'ingreso'
+                    ? 'bg-income-bg dark:bg-dark-income-bg text-income-fg dark:text-dark-income-fg'
+                    : f.type === 'ahorro'
+                      ? 'bg-saving-bg dark:bg-dark-saving-bg text-saving-fg dark:text-dark-saving-fg'
+                      : 'bg-expense-bg dark:bg-dark-expense-bg text-expense-fg dark:text-dark-expense-fg';
                 const textCls =
                   f.type === 'ingreso'
                     ? 'text-income-fg dark:text-dark-income-fg'
                     : f.type === 'ahorro'
                       ? 'text-saving-fg dark:text-dark-saving-fg'
                       : 'text-expense-fg dark:text-dark-expense-fg';
+
                 return (
                   <div
                     key={f.id}
-                    className="flex items-center justify-between gap-gutter-sm font-body text-body-md text-light-on-surface dark:text-dark-on-surface tabular-nums"
+                    className={`rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex items-center justify-between gap-gutter-sm transition-opacity ${
+                      f.active ? '' : 'opacity-60'
+                    }`}
                   >
+                    <div className="flex items-center gap-gutter-sm min-w-0">
+                      <span
+                        className={`w-9 h-9 shrink-0 rounded-full inline-flex items-center justify-center ${iconCls}`}
+                      >
+                        <MaterialIcon name={f.icon} size={18} />
+                      </span>
+                      <div className="flex flex-col min-w-0">
+                        <span className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">
+                          {f.name}
+                        </span>
+                        <span className={`font-mono text-label-sm tabular-nums ${textCls}`}>
+                          Día {f.day} ·{' '}
+                          {formatSignedMovement(
+                            f.amount,
+                            f.type,
+                            currency,
+                            hideAmounts
+                          )}
+                        </span>
+                      </div>
+                    </div>
+
                     <button
                       type="button"
+                      role="switch"
+                      aria-checked={f.active}
+                      aria-label={`Activar ${f.name}`}
                       onClick={() => onToggleFixed(f.id)}
-                      className={`text-left truncate cursor-pointer ${
-                        f.active ? '' : 'opacity-50 line-through'
+                      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-state-change cursor-pointer ${
+                        f.active
+                          ? 'bg-light-primary dark:bg-dark-primary'
+                          : 'bg-light-surface-container-highest dark:bg-dark-surface-container-highest'
                       }`}
                     >
-                      {f.name} (Día {f.day})
+                      <span
+                        className={`inline-block h-4 w-4 rounded-full transition-transform duration-state-change ${
+                          f.active
+                            ? 'translate-x-6 bg-light-on-primary dark:bg-dark-on-primary'
+                            : 'translate-x-1 bg-light-on-surface-variant dark:bg-dark-on-surface-variant'
+                        }`}
+                      />
                     </button>
-                    <span className={`font-mono shrink-0 ${textCls}`}>
-                      {formatSignedMovement(
-                        f.amount,
-                        f.type,
-                        currency,
-                        hideAmounts
-                      )}
-                    </span>
                   </div>
                 );
               })}
@@ -693,58 +896,119 @@ export const PlanningView: React.FC<PlanningViewProps> = ({
       </section>
 
       {/* Modal: Aportar a alcancía */}
-      {contributingGoal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4"
-          onClick={() => setContributingGoal(null)}
-        >
-          <form
-            onSubmit={handleConfirmContribution}
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-lg flex flex-col gap-gutter-md"
+      {contributingGoal && (() => {
+        const contribValue = parseFormattedAmount(contribAmountStr);
+        const projectedSaved = contributingGoal.saved + contribValue;
+        const currentPct =
+          contributingGoal.target > 0
+            ? Math.min(
+                100,
+                Math.round(
+                  (contributingGoal.saved / contributingGoal.target) * 100
+                )
+              )
+            : 0;
+        const projectedPct =
+          contributingGoal.target > 0
+            ? Math.min(
+                100,
+                Math.round((projectedSaved / contributingGoal.target) * 100)
+              )
+            : 0;
+
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4"
+            onClick={() => setContributingGoal(null)}
           >
-            <h3 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
-              Aportar a {contributingGoal.name}
-            </h3>
-            <label className="flex flex-col gap-gutter-xs">
-              <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                Monto del aporte (Bs.) · ≈{' '}
-                {formatUSD(
-                  parseFormattedAmount(contribAmountStr),
-                  bcvRate
-                )}
-              </span>
-              <input
-                type="text"
-                inputMode="decimal"
-                value={contribAmountStr}
-                onFocus={(e) => {
-                  if (contribAmountStr === '0') e.target.select();
-                }}
-                onChange={(e) =>
-                  setContribAmountStr(normalizeInputAmount(e.target.value))
-                }
-                className="w-full px-gutter-md py-gutter-sm rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums"
-              />
-            </label>
-            <div className="flex items-center gap-gutter-sm">
-              <button
-                type="button"
-                onClick={() => setContributingGoal(null)}
-                className="flex-1 min-h-[44px] px-gutter-md py-gutter-sm rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface font-label text-label-lg cursor-pointer"
-              >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                className="flex-1 min-h-[44px] px-gutter-md py-gutter-sm rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg cursor-pointer"
-              >
-                Confirmar
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+            <form
+              onSubmit={handleConfirmContribution}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-sm rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-lg flex flex-col gap-gutter-md"
+            >
+              <div className="flex items-center gap-gutter-sm">
+                <span className="w-10 h-10 shrink-0 rounded-full bg-saving-bg dark:bg-dark-saving-bg text-saving-fg dark:text-dark-saving-fg inline-flex items-center justify-center">
+                  <MaterialIcon name={contributingGoal.icon} size={20} />
+                </span>
+                <div className="flex flex-col min-w-0">
+                  <h3 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface truncate">
+                    Aportar a {contributingGoal.name}
+                  </h3>
+                  <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                    Meta: {formatCurrency(contributingGoal.target, currency)}
+                  </span>
+                </div>
+              </div>
+
+              {/* Live progress bar preview */}
+              <div className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container p-gutter-sm flex flex-col gap-gutter-xs">
+                <div className="flex items-center justify-between font-label text-label-sm tabular-nums">
+                  <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Progreso de la meta
+                  </span>
+                  <span className="text-saving-fg dark:text-dark-saving-fg font-semibold">
+                    {currentPct}% → {projectedPct}%
+                  </span>
+                </div>
+                <div className="w-full h-2.5 rounded-full bg-light-surface-container-highest dark:bg-dark-surface-container-highest overflow-hidden relative">
+                  <div
+                    className="h-full rounded-full bg-light-primary/40 dark:bg-dark-primary/40 transition-all duration-200 absolute left-0 top-0"
+                    style={{ width: `${projectedPct}%` }}
+                  />
+                  <div
+                    className="h-full rounded-full bg-light-primary dark:bg-dark-primary transition-all duration-200 relative"
+                    style={{ width: `${currentPct}%` }}
+                  />
+                </div>
+                <div className="flex items-center justify-between font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                  <span>
+                    Actual: {formatCurrency(contributingGoal.saved, currency)}
+                  </span>
+                  <span>
+                    Nuevo: {formatCurrency(projectedSaved, currency)}
+                  </span>
+                </div>
+              </div>
+
+              <label className="flex flex-col gap-gutter-xs">
+                <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Monto del aporte (Bs.) · ≈{' '}
+                  {formatUSD(contribValue, bcvRate)}
+                </span>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  autoFocus
+                  value={contribAmountStr}
+                  onFocus={(e) => {
+                    if (contribAmountStr === '0') e.target.select();
+                  }}
+                  onChange={(e) =>
+                    setContribAmountStr(normalizeInputAmount(e.target.value))
+                  }
+                  className="w-full px-gutter-md py-gutter-sm rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums focus:border-light-primary focus:ring-1 focus:ring-light-primary focus:outline-none"
+                />
+              </label>
+
+              <div className="flex items-center gap-gutter-sm">
+                <button
+                  type="button"
+                  onClick={() => setContributingGoal(null)}
+                  className="flex-1 min-h-[44px] px-gutter-md py-gutter-sm rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface font-label text-label-lg cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 min-h-[44px] px-gutter-md py-gutter-sm rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg cursor-pointer"
+                >
+                  Confirmar
+                </button>
+              </div>
+            </form>
+          </div>
+        );
+      })()}
 
       {/* Modal: Crear meta / límite / movimiento fijo */}
       {createModalKind && (
