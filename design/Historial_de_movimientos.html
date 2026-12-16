@@ -1,0 +1,438 @@
+<!DOCTYPE html><html lang="es"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Historial de movimientos — Ambar</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="d32d7363a5354a76===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'income-bg': '#D8E8DF',
+        'income-fg': '#234232',
+        'expense-bg': '#F8DFD1',
+        'expense-fg': '#5B2E1E',
+        'saving-bg': '#E8DAFF',
+        'saving-fg': '#372855',
+        'butter-bg': '#F5ECCD',
+        'butter-fg': '#454101',
+        'dark-income-bg': '#2C3E35',
+        'dark-income-fg': '#CDE4D7',
+        'dark-expense-bg': '#473129',
+        'dark-expense-fg': '#F5D4C6',
+        'dark-saving-bg': '#3B314C',
+        'dark-saving-fg': '#E5D8FC',
+        'dark-butter-bg': '#433C25',
+        'dark-butter-fg': '#EFE4B8',
+        'light-primary': '#534372',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#6B5B8C',
+        'light-on-primary-container': '#E8DAFF',
+        'light-secondary': '#7C563D',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FDCAAB',
+        'light-on-secondary-container': '#78533B',
+        'light-tertiary': '#656020',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#B4AE65',
+        'light-on-tertiary-container': '#454101',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F7F3ED',
+        'light-on-background': '#1C1C18',
+        'light-surface': '#F7F3ED',
+        'light-surface-dim': '#DDD9D4',
+        'light-surface-bright': '#FDF9F3',
+        'light-surface-container-lowest': '#FDF9F3',
+        'light-surface-container-low': '#F7F3ED',
+        'light-surface-container': '#F1EDE7',
+        'light-surface-container-high': '#EBE8E2',
+        'light-surface-container-highest': '#E6E2DC',
+        'light-on-surface': '#1C1C18',
+        'light-surface-variant': '#E7E0EB',
+        'light-on-surface-variant': '#49454E',
+        'light-outline': '#7A757F',
+        'light-outline-variant': '#CBC4CF',
+        'light-inverse-surface': '#31302D',
+        'light-inverse-on-surface': '#F4F0EA',
+        'light-inverse-primary': '#D1BDF5',
+        'dark-primary': '#D6C4F7',
+        'dark-on-primary': '#372855',
+        'dark-primary-container': '#5C4D7D',
+        'dark-on-primary-container': '#EDE2FF',
+        'dark-secondary': '#F0C1A3',
+        'dark-on-secondary': '#472914',
+        'dark-secondary-container': '#6B4730',
+        'dark-on-secondary-container': '#F7D9C6',
+        'dark-tertiary': '#D6CF86',
+        'dark-on-tertiary': '#353200',
+        'dark-tertiary-container': '#5D5822',
+        'dark-on-tertiary-container': '#EFE8A2',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#7A2825',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#26221E',
+        'dark-on-background': '#EFE9E1',
+        'dark-surface': '#26221E',
+        'dark-surface-dim': '#211D1A',
+        'dark-surface-bright': '#4B443D',
+        'dark-surface-container-lowest': '#211D1A',
+        'dark-surface-container-low': '#2E2924',
+        'dark-surface-container': '#36302B',
+        'dark-surface-container-high': '#403933',
+        'dark-surface-container-highest': '#4B433C',
+        'dark-on-surface': '#EFE9E1',
+        'dark-surface-variant': '#463F39',
+        'dark-on-surface-variant': '#CEC5BA',
+        'dark-outline': '#9C9389',
+        'dark-outline-variant': '#4D453E',
+        'dark-inverse-surface': '#EFE9E1',
+        'dark-inverse-on-surface': '#2E2924',
+        'dark-inverse-primary': '#6B5B8C',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Wix Madefor Display"', 'sans-serif'],
+        'headline': ['"Wix Madefor Display"', 'sans-serif'],
+        'title': ['"Lato"', 'sans-serif'],
+        'body': ['"Lato"', 'sans-serif'],
+        'label': ['"Lato"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['44px', { lineHeight: '52px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '40px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '700' }],
+        'body-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'mono-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;600;700&amp;family=Source+Code+Pro:wght@500&amp;family=Wix+Madefor+Display:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-surface-container-low dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased transition-colors duration-state-change">
+
+  <div class="min-h-screen w-full flex flex-col items-center px-page-margin py-gutter-md">
+    <div class="w-full max-w-md flex flex-col flex-1 gap-gutter-md">
+
+      <!-- Top Header -->
+      <header class="flex items-center justify-between gap-gutter-sm">
+        <div class="flex items-center gap-gutter-sm">
+          <!-- COMPONENT: button-icon -->
+          <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Nuevo registro rápido" class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">add</span>
+          </button>
+          <h1 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">Movimientos</h1>
+        </div>
+
+        <!-- Month Selector Pill -->
+        <div class="flex items-center gap-gutter-xs">
+          <button id="month-toggle" type="button" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">calendar_month</span>
+            <span id="month-label">Dic 2026</span>
+          </button>
+
+          <button id="theme-toggle-btn" type="button" aria-pressed="false" aria-label="Cambiar a modo oscuro cálido" class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary">
+            <span id="theme-toggle-icon" class="material-symbols-outlined text-[20px]" aria-hidden="true">bedtime</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Compact Monthly Summary Strip -->
+      <section aria-label="Resumen del período" class="grid grid-cols-3 gap-gutter-sm">
+        <div class="rounded-lg bg-income-bg dark:bg-dark-income-bg text-income-fg dark:text-dark-income-fg px-gutter-md py-gutter-sm flex flex-col gap-gutter-xs">
+          <span class="font-label text-label-sm">Ingresos</span>
+          <span class="font-mono text-mono-md font-semibold tabular-nums">$ 215.000</span>
+        </div>
+        <div class="rounded-lg bg-expense-bg dark:bg-dark-expense-bg text-expense-fg dark:text-dark-expense-fg px-gutter-md py-gutter-sm flex flex-col gap-gutter-xs">
+          <span class="font-label text-label-sm">Gastos</span>
+          <span class="font-mono text-mono-md font-semibold tabular-nums">$ 42.650</span>
+        </div>
+        <div class="rounded-lg bg-saving-bg dark:bg-dark-saving-bg text-saving-fg dark:text-dark-saving-fg px-gutter-md py-gutter-sm flex flex-col gap-gutter-xs">
+          <span class="font-label text-label-sm">Ahorro</span>
+          <span class="font-mono text-mono-md font-semibold tabular-nums">$ 35.000</span>
+        </div>
+      </section>
+
+      <!-- Filters: Search + Type Tabs + Category Chips -->
+      <section aria-label="Filtros de búsqueda" class="flex flex-col gap-gutter-sm">
+        <!-- COMPONENT: input-field-icon -->
+        <label data-component-id="input-field-icon" data-component-type="input-field" data-component-variant="search" class="flex flex-col w-full">
+          <span class="sr-only">Buscar por nota o categoría</span>
+          <div class="relative flex items-center">
+            <span aria-hidden="true" class="material-symbols-outlined text-[18px] text-light-on-surface-variant dark:text-dark-on-surface-variant absolute left-3">search</span>
+            <input id="search-input" type="search" placeholder="Buscar nota o categoría..." class="w-full pl-10 pr-gutter-md py-gutter-sm rounded-full bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-body text-body-md placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+          </div>
+        </label>
+
+        <!-- Type Filter Tabs -->
+        <div role="tablist" aria-label="Filtrar por tipo" class="grid grid-cols-4 gap-gutter-xs p-gutter-xs rounded-full bg-light-surface-container-high dark:bg-dark-surface-container">
+          <button role="tab" data-filter-type="todos" aria-selected="true" class="type-tab py-gutter-xs px-gutter-sm rounded-full bg-light-surface-container-lowest dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface font-label text-label-sm transition-colors duration-state-change ease-state-change">Todos</button>
+          <button role="tab" data-filter-type="gasto" aria-selected="false" class="type-tab py-gutter-xs px-gutter-sm rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm transition-colors duration-state-change ease-state-change hover:text-light-on-surface dark:hover:text-dark-on-surface">Gastos</button>
+          <button role="tab" data-filter-type="ingreso" aria-selected="false" class="type-tab py-gutter-xs px-gutter-sm rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm transition-colors duration-state-change ease-state-change hover:text-light-on-surface dark:hover:text-dark-on-surface">Ingresos</button>
+          <button role="tab" data-filter-type="ahorro" aria-selected="false" class="type-tab py-gutter-xs px-gutter-sm rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm transition-colors duration-state-change ease-state-change hover:text-light-on-surface dark:hover:text-dark-on-surface">Ahorros</button>
+        </div>
+
+        <!-- Category Filter Chips -->
+        <div id="cat-filters" class="flex flex-wrap items-center gap-gutter-xs">
+          <button data-component-id="chip-selected" data-component-type="chip" data-component-variant="filter" aria-pressed="true" type="button" data-cat="Todas" class="cat-filter-chip inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm transition-colors duration-state-change">
+            <span data-design-text-token="label-sm">Todas</span>
+          </button>
+          <button data-component-id="chip-action" data-component-type="chip" data-component-variant="filter" aria-pressed="false" type="button" data-cat="Comida" class="cat-filter-chip inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm transition-colors duration-state-change hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high">
+            <span data-design-text-token="label-sm">Comida</span>
+          </button>
+          <button data-component-id="chip-action" data-component-type="chip" data-component-variant="filter" aria-pressed="false" type="button" data-cat="Transporte" class="cat-filter-chip inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm transition-colors duration-state-change hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high">
+            <span data-design-text-token="label-sm">Transporte</span>
+          </button>
+          <button data-component-id="chip-action" data-component-type="chip" data-component-variant="filter" aria-pressed="false" type="button" data-cat="Hogar" class="cat-filter-chip inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm transition-colors duration-state-change hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high">
+            <span data-design-text-token="label-sm">Hogar</span>
+          </button>
+          <button data-component-id="chip-action" data-component-type="chip" data-component-variant="filter" aria-pressed="false" type="button" data-cat="Sueldo" class="cat-filter-chip inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm transition-colors duration-state-change hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high">
+            <span data-design-text-token="label-sm">Sueldo</span>
+          </button>
+          <button data-component-id="chip-action" data-component-type="chip" data-component-variant="filter" aria-pressed="false" type="button" data-cat="Fondo emergencia" class="cat-filter-chip inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm transition-colors duration-state-change hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high">
+            <span data-design-text-token="label-sm">Fondo emergencia</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Transaction History List -->
+      <main id="tx-container" class="flex flex-col gap-gutter-md flex-1 pb-gutter-lg">
+        <!-- Populated by script -->
+      </main>
+
+      <!-- Empty State -->
+      <div id="empty-state" hidden class="flex-1 flex flex-col items-center justify-center gap-gutter-sm py-gutter-xl text-center">
+        <span class="material-symbols-outlined text-[32px] text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">filter_list_off</span>
+        <p class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Sin movimientos</p>
+        <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-xs">No hay registros que coincidan con tu búsqueda o filtros actuales.</p>
+        <button id="clear-filters" type="button" class="mt-gutter-xs px-gutter-md py-gutter-sm rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface font-label text-label-sm hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container">Limpiar filtros</button>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const transactions = [
+        { id: 1, dateGroup: 'Hoy · 15 dic', time: '14:20', type: 'gasto', category: 'Comida', note: 'Almuerzo del martes', amount: 4850, icon: 'restaurant', recurring: false },
+        { id: 2, dateGroup: 'Hoy · 15 dic', time: '09:15', type: 'gasto', category: 'Café', note: 'Café con leche y medialuna', amount: 2100, icon: 'local_cafe', recurring: false },
+        { id: 3, dateGroup: 'Ayer · 14 dic', time: '19:40', type: 'ahorro', category: 'Fondo emergencia', note: 'Aporte quincenal', amount: 25000, icon: 'shield', recurring: true },
+        { id: 4, dateGroup: 'Ayer · 14 dic', time: '18:05', type: 'gasto', category: 'Transporte', note: 'Carga tarjeta bus', amount: 3500, icon: 'directions_bus', recurring: false },
+        { id: 5, dateGroup: '13 dic', time: '11:30', type: 'gasto', category: 'Hogar', note: 'Internet fibra óptica', amount: 18900, icon: 'home', recurring: true },
+        { id: 6, dateGroup: '13 dic', time: '10:00', type: 'ingreso', category: 'Freelance', note: 'Diseño de landing', amount: 30000, icon: 'laptop_mac', recurring: false },
+        { id: 7, dateGroup: '10 dic', time: '09:00', type: 'ingreso', category: 'Sueldo', note: 'Salario mensual', amount: 185000, icon: 'payments', recurring: true },
+        { id: 8, dateGroup: '10 dic', time: '16:45', type: 'ahorro', category: 'Viaje', note: 'Alcancía verano', amount: 10000, icon: 'flight_takeoff', recurring: false }
+      ];
+
+      let activeType = 'todos';
+      let activeCat = 'Todas';
+      let searchQuery = '';
+
+      const txContainer = document.getElementById('tx-container');
+      const emptyState = document.getElementById('empty-state');
+      const searchInput = document.getElementById('search-input');
+      const clearFiltersBtn = document.getElementById('clear-filters');
+      const typeTabs = document.querySelectorAll('.type-tab');
+      const catChips = document.querySelectorAll('.cat-filter-chip');
+      const monthToggle = document.getElementById('month-toggle');
+      const monthLabel = document.getElementById('month-label');
+      const themeBtn = document.getElementById('theme-toggle-btn');
+      const themeIcon = document.getElementById('theme-toggle-icon');
+
+      if (themeBtn) {
+        themeBtn.addEventListener('click', () => {
+          const isDark = document.documentElement.classList.toggle('dark');
+          themeBtn.setAttribute('aria-pressed', isDark ? 'true' : 'false');
+          themeIcon.textContent = isDark ? 'light_mode' : 'bedtime';
+          themeBtn.setAttribute('aria-label', isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro cálido');
+        });
+      }
+
+      function formatAmount(num) {
+        return num.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+      }
+
+      function badgeStyle(type) {
+        if (type === 'ingreso') return 'bg-income-bg dark:bg-dark-income-bg text-income-fg dark:text-dark-income-fg';
+        if (type === 'ahorro') return 'bg-saving-bg dark:bg-dark-saving-bg text-saving-fg dark:text-dark-saving-fg';
+        return 'bg-expense-bg dark:bg-dark-expense-bg text-expense-fg dark:text-dark-expense-fg';
+      }
+
+      function amountPrefix(type) {
+        if (type === 'ingreso') return '+ $ ';
+        if (type === 'ahorro') return '→ $ ';
+        return '- $ ';
+      }
+
+      function amountColor(type) {
+        if (type === 'ingreso') return 'text-income-fg dark:text-dark-income-fg';
+        if (type === 'ahorro') return 'text-saving-fg dark:text-dark-saving-fg';
+        return 'text-light-on-surface dark:text-dark-on-surface';
+      }
+
+      function render() {
+        const q = searchQuery.trim().toLowerCase();
+        const filtered = transactions.filter(tx => {
+          const matchType = activeType === 'todos' || tx.type === activeType;
+          const matchCat = activeCat === 'Todas' || tx.category === activeCat;
+          const matchQuery = !q || tx.category.toLowerCase().includes(q) || tx.note.toLowerCase().includes(q);
+          return matchType && matchCat && matchQuery;
+        });
+
+        txContainer.innerHTML = '';
+
+        if (filtered.length === 0) {
+          txContainer.hidden = true;
+          emptyState.hidden = false;
+          return;
+        }
+
+        txContainer.hidden = false;
+        emptyState.hidden = true;
+
+        const groups = {};
+        filtered.forEach(tx => {
+          if (!groups[tx.dateGroup]) groups[tx.dateGroup] = [];
+          groups[tx.dateGroup].push(tx);
+        });
+
+        Object.entries(groups).forEach(([groupName, items]) => {
+          const section = document.createElement('section');
+          section.className = 'flex flex-col gap-gutter-xs';
+
+          const heading = document.createElement('h2');
+          heading.className = 'font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant px-gutter-xs';
+          heading.textContent = groupName;
+          section.appendChild(heading);
+
+          const card = document.createElement('div');
+          card.className = 'rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant divide-y divide-light-outline-variant dark:divide-dark-outline-variant';
+
+          items.forEach(tx => {
+            const row = document.createElement('div');
+            row.className = 'flex items-center justify-between gap-gutter-sm px-gutter-md py-gutter-sm';
+
+            row.innerHTML = `
+              <div class="flex items-center gap-gutter-sm min-w-0">
+                <div class="w-10 h-10 shrink-0 rounded-full ${badgeStyle(tx.type)} flex items-center justify-center">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true">${tx.icon}</span>
+                </div>
+                <div class="flex flex-col min-w-0">
+                  <div class="flex items-center gap-gutter-xs">
+                    <span class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">${tx.category}</span>
+                    ${tx.recurring ? '<span class="px-gutter-xs py-0.5 rounded-full bg-butter-bg dark:bg-dark-butter-bg text-butter-fg dark:text-dark-butter-fg font-label text-label-sm">Fijo</span>' : ''}
+                  </div>
+                  <span class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">${tx.note} · ${tx.time}</span>
+                </div>
+              </div>
+              <span class="font-mono text-mono-md font-semibold ${amountColor(tx.type)} tabular-nums shrink-0">${amountPrefix(tx.type)}${formatAmount(tx.amount)}</span>
+            `;
+            card.appendChild(row);
+          });
+
+          section.appendChild(card);
+          txContainer.appendChild(section);
+        });
+      }
+
+      typeTabs.forEach(tab => {
+        tab.addEventListener('click', () => {
+          activeType = tab.dataset.filterType;
+          typeTabs.forEach(t => {
+            const isActive = t === tab;
+            t.setAttribute('aria-selected', isActive ? 'true' : 'false');
+            t.className = isActive
+              ? 'type-tab py-gutter-xs px-gutter-sm rounded-full bg-light-surface-container-lowest dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface font-label text-label-sm transition-colors duration-state-change ease-state-change'
+              : 'type-tab py-gutter-xs px-gutter-sm rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm transition-colors duration-state-change ease-state-change hover:text-light-on-surface dark:hover:text-dark-on-surface';
+          });
+          render();
+        });
+      });
+
+      catChips.forEach(chip => {
+        chip.addEventListener('click', () => {
+          activeCat = chip.dataset.cat;
+          catChips.forEach(c => {
+            const isActive = c === chip;
+            c.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+            c.className = isActive
+              ? 'cat-filter-chip inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm transition-colors duration-state-change'
+              : 'cat-filter-chip inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm transition-colors duration-state-change hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high';
+          });
+          render();
+        });
+      });
+
+      searchInput.addEventListener('input', (e) => {
+        searchQuery = e.target.value;
+        render();
+      });
+
+      clearFiltersBtn.addEventListener('click', () => {
+        activeType = 'todos';
+        activeCat = 'Todas';
+        searchQuery = '';
+        searchInput.value = '';
+        typeTabs[0].click();
+        catChips[0].click();
+      });
+
+      const months = ['Dic 2026', 'Nov 2026', 'Oct 2026'];
+      let monthIdx = 0;
+      monthToggle.addEventListener('click', () => {
+        monthIdx = (monthIdx + 1) % months.length;
+        monthLabel.textContent = months[monthIdx];
+      });
+
+      render();
+    })();
+  </script>
+
+
+
+</body></html>

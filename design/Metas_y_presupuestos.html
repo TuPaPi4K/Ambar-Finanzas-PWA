@@ -1,0 +1,464 @@
+<!DOCTYPE html><html lang="es"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Metas y presupuestos — Ambar</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="d32d7363a5354a76===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'income-bg': '#D8E8DF',
+        'income-fg': '#234232',
+        'expense-bg': '#F8DFD1',
+        'expense-fg': '#5B2E1E',
+        'saving-bg': '#E8DAFF',
+        'saving-fg': '#372855',
+        'butter-bg': '#F5ECCD',
+        'butter-fg': '#454101',
+        'dark-income-bg': '#2C3E35',
+        'dark-income-fg': '#CDE4D7',
+        'dark-expense-bg': '#473129',
+        'dark-expense-fg': '#F5D4C6',
+        'dark-saving-bg': '#3B314C',
+        'dark-saving-fg': '#E5D8FC',
+        'dark-butter-bg': '#433C25',
+        'dark-butter-fg': '#EFE4B8',
+        'light-primary': '#534372',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#6B5B8C',
+        'light-on-primary-container': '#E8DAFF',
+        'light-secondary': '#7C563D',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FDCAAB',
+        'light-on-secondary-container': '#78533B',
+        'light-tertiary': '#656020',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#B4AE65',
+        'light-on-tertiary-container': '#454101',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F7F3ED',
+        'light-on-background': '#1C1C18',
+        'light-surface': '#F7F3ED',
+        'light-surface-dim': '#DDD9D4',
+        'light-surface-bright': '#FDF9F3',
+        'light-surface-container-lowest': '#FDF9F3',
+        'light-surface-container-low': '#F7F3ED',
+        'light-surface-container': '#F1EDE7',
+        'light-surface-container-high': '#EBE8E2',
+        'light-surface-container-highest': '#E6E2DC',
+        'light-on-surface': '#1C1C18',
+        'light-surface-variant': '#E7E0EB',
+        'light-on-surface-variant': '#49454E',
+        'light-outline': '#7A757F',
+        'light-outline-variant': '#CBC4CF',
+        'light-inverse-surface': '#31302D',
+        'light-inverse-on-surface': '#F4F0EA',
+        'light-inverse-primary': '#D1BDF5',
+        'dark-primary': '#D6C4F7',
+        'dark-on-primary': '#372855',
+        'dark-primary-container': '#5C4D7D',
+        'dark-on-primary-container': '#EDE2FF',
+        'dark-secondary': '#F0C1A3',
+        'dark-on-secondary': '#472914',
+        'dark-secondary-container': '#6B4730',
+        'dark-on-secondary-container': '#F7D9C6',
+        'dark-tertiary': '#D6CF86',
+        'dark-on-tertiary': '#353200',
+        'dark-tertiary-container': '#5D5822',
+        'dark-on-tertiary-container': '#EFE8A2',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#7A2825',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#26221E',
+        'dark-on-background': '#EFE9E1',
+        'dark-surface': '#26221E',
+        'dark-surface-dim': '#211D1A',
+        'dark-surface-bright': '#4B443D',
+        'dark-surface-container-lowest': '#211D1A',
+        'dark-surface-container-low': '#2E2924',
+        'dark-surface-container': '#36302B',
+        'dark-surface-container-high': '#403933',
+        'dark-surface-container-highest': '#4B433C',
+        'dark-on-surface': '#EFE9E1',
+        'dark-surface-variant': '#463F39',
+        'dark-on-surface-variant': '#CEC5BA',
+        'dark-outline': '#9C9389',
+        'dark-outline-variant': '#4D453E',
+        'dark-inverse-surface': '#EFE9E1',
+        'dark-inverse-on-surface': '#2E2924',
+        'dark-inverse-primary': '#6B5B8C',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Wix Madefor Display"', 'sans-serif'],
+        'headline': ['"Wix Madefor Display"', 'sans-serif'],
+        'title': ['"Lato"', 'sans-serif'],
+        'body': ['"Lato"', 'sans-serif'],
+        'label': ['"Lato"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['44px', { lineHeight: '52px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '40px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '700' }],
+        'body-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'mono-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;600;700&amp;family=Source+Code+Pro:wght@500&amp;family=Wix+Madefor+Display:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-surface-container-low dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased transition-colors duration-state-change">
+
+  <div class="min-h-screen w-full flex flex-col items-center px-page-margin py-gutter-md">
+    <div class="w-full max-w-md flex flex-col flex-1 justify-between gap-gutter-md">
+
+      <div class="flex flex-col gap-gutter-md">
+        <!-- Top Header -->
+        <header class="flex items-center justify-between gap-gutter-sm">
+          <div class="flex items-center gap-gutter-sm">
+            <!-- COMPONENT: button-icon -->
+            <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Volver al resumen" class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary">
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true">arrow_back</span>
+            </button>
+            <h1 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">Planificación</h1>
+          </div>
+
+          <div class="flex items-center gap-gutter-xs">
+            <span class="px-gutter-md py-gutter-xs rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm">
+              Dic 2026
+            </span>
+            <button id="theme-toggle-btn" type="button" aria-pressed="false" aria-label="Cambiar a modo oscuro cálido" class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary">
+              <span id="theme-toggle-icon" class="material-symbols-outlined text-[20px]" aria-hidden="true">bedtime</span>
+            </button>
+          </div>
+        </header>
+
+        <!-- Segmented Section Tabs -->
+        <!-- COMPONENT: tabs-horizontal -->
+        <div data-component-id="tabs-horizontal" data-component-type="tabs" data-component-variant="horizontal" class="w-full">
+          <div role="tablist" aria-label="Secciones de planificación" class="grid grid-cols-3 gap-gutter-xs p-gutter-xs rounded-full bg-light-surface-container-high dark:bg-dark-surface-container">
+            <button role="tab" id="tab-metas" data-panel="panel-metas" data-cta="Crear nueva alcancía" aria-selected="true" aria-controls="panel-metas" tabindex="0" class="plan-tab py-gutter-sm px-gutter-sm rounded-full bg-saving-bg dark:bg-dark-saving-bg text-saving-fg dark:text-dark-saving-fg font-label text-label-lg transition-colors duration-state-change ease-state-change">
+              <span data-design-text-token="label-lg">Alcancías</span>
+            </button>
+            <button role="tab" id="tab-presupuestos" data-panel="panel-presupuestos" data-cta="Agregar límite" aria-selected="false" aria-controls="panel-presupuestos" tabindex="-1" class="plan-tab py-gutter-sm px-gutter-sm rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-lg transition-colors duration-state-change ease-state-change hover:text-light-on-surface dark:hover:text-dark-on-surface">
+              <span data-design-text-token="label-lg">Límites</span>
+            </button>
+            <button role="tab" id="tab-fijos" data-panel="panel-fijos" data-cta="Nuevo movimiento fijo" aria-selected="false" aria-controls="panel-fijos" tabindex="-1" class="plan-tab py-gutter-sm px-gutter-sm rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-lg transition-colors duration-state-change ease-state-change hover:text-light-on-surface dark:hover:text-dark-on-surface">
+              <span data-design-text-token="label-lg">Fijos</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Panel 1: Alcancías / Metas de ahorro -->
+        <main id="panel-metas" role="tabpanel" aria-labelledby="tab-metas" class="plan-panel flex flex-col gap-gutter-md">
+          <div class="rounded-lg bg-saving-bg dark:bg-dark-saving-bg text-saving-fg dark:text-dark-saving-fg p-gutter-md flex items-center justify-between gap-gutter-sm">
+            <div class="flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-sm">Total en alcancías</span>
+              <span class="font-headline text-headline-lg tabular-nums">$ 160.000</span>
+            </div>
+            <span class="w-11 h-11 rounded-full bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-saving-fg dark:text-dark-saving-fg inline-flex items-center justify-center">
+              <span class="material-symbols-outlined text-[22px]" aria-hidden="true">savings</span>
+            </span>
+          </div>
+
+          <div class="flex flex-col gap-gutter-sm">
+            <!-- Goal Card 1 -->
+            <div class="rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
+              <div class="flex items-center justify-between gap-gutter-sm">
+                <div class="flex items-center gap-gutter-sm">
+                  <span class="w-9 h-9 rounded-full bg-saving-bg dark:bg-dark-saving-bg text-saving-fg dark:text-dark-saving-fg inline-flex items-center justify-center">
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">shield</span>
+                  </span>
+                  <div class="flex flex-col">
+                    <span class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Fondo emergencia</span>
+                    <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">Faltan $ 75.000</span>
+                  </div>
+                </div>
+                <span class="px-gutter-sm py-gutter-xs rounded-full bg-saving-bg dark:bg-dark-saving-bg text-saving-fg dark:text-dark-saving-fg font-label text-label-sm tabular-nums">62%</span>
+              </div>
+
+              <div class="w-full h-2.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container overflow-hidden">
+                <div class="h-full rounded-full bg-light-primary-container dark:bg-dark-primary-container" style="width: 62%;"></div>
+              </div>
+
+              <div class="flex items-center justify-between">
+                <span class="font-mono text-mono-md text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">$ 125.000 / $ 200.000</span>
+                <button type="button" class="px-gutter-md py-gutter-xs rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface font-label text-label-sm hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high">+ Aportar</button>
+              </div>
+            </div>
+
+            <!-- Goal Card 2 -->
+            <div class="rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
+              <div class="flex items-center justify-between gap-gutter-sm">
+                <div class="flex items-center gap-gutter-sm">
+                  <span class="w-9 h-9 rounded-full bg-butter-bg dark:bg-dark-butter-bg text-butter-fg dark:text-dark-butter-fg inline-flex items-center justify-center">
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">flight_takeoff</span>
+                  </span>
+                  <div class="flex flex-col">
+                    <span class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Viaje verano</span>
+                    <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">Faltan $ 65.000</span>
+                  </div>
+                </div>
+                <span class="px-gutter-sm py-gutter-xs rounded-full bg-butter-bg dark:bg-dark-butter-bg text-butter-fg dark:text-dark-butter-fg font-label text-label-sm tabular-nums">35%</span>
+              </div>
+
+              <div class="w-full h-2.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container overflow-hidden">
+                <div class="h-full rounded-full bg-light-tertiary-container dark:bg-dark-tertiary-container" style="width: 35%;"></div>
+              </div>
+
+              <div class="flex items-center justify-between">
+                <span class="font-mono text-mono-md text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">$ 35.000 / $ 100.000</span>
+                <button type="button" class="px-gutter-md py-gutter-xs rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface font-label text-label-sm hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high">+ Aportar</button>
+              </div>
+            </div>
+          </div>
+        </main>
+
+        <!-- Panel 2: Presupuestos por categoría -->
+        <section id="panel-presupuestos" role="tabpanel" aria-labelledby="tab-presupuestos" hidden class="plan-panel flex flex-col gap-gutter-md">
+          <div class="rounded-lg bg-expense-bg dark:bg-dark-expense-bg text-expense-fg dark:text-dark-expense-fg p-gutter-md flex items-center justify-between gap-gutter-sm">
+            <div class="flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-sm">Tope mensual definido</span>
+              <span class="font-headline text-headline-lg tabular-nums">$ 77.000</span>
+            </div>
+            <span class="font-label text-label-sm px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-expense-fg dark:text-dark-expense-fg tabular-nums">
+              57% usado
+            </span>
+          </div>
+
+          <div class="rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
+            <div class="p-gutter-md flex flex-col gap-gutter-xs">
+              <div class="flex items-center justify-between">
+                <div class="flex items-center gap-gutter-sm">
+                  <span class="w-8 h-8 rounded-full bg-expense-bg dark:bg-dark-expense-bg text-expense-fg dark:text-dark-expense-fg inline-flex items-center justify-center">
+                    <span class="material-symbols-outlined text-[16px]" aria-hidden="true">restaurant</span>
+                  </span>
+                  <span class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Comida</span>
+                </div>
+                <span class="font-mono text-mono-md text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">$ 21.600 / $ 40.000</span>
+              </div>
+              <div class="w-full h-2 rounded-full bg-light-surface-container dark:bg-dark-surface-container overflow-hidden">
+                <div class="h-full rounded-full bg-light-secondary-container dark:bg-dark-secondary-container" style="width: 54%;"></div>
+              </div>
+            </div>
+
+            <div class="p-gutter-md flex flex-col gap-gutter-xs">
+              <div class="flex items-center justify-between">
+                <div class="flex items-center gap-gutter-sm">
+                  <span class="w-8 h-8 rounded-full bg-butter-bg dark:bg-dark-butter-bg text-butter-fg dark:text-dark-butter-fg inline-flex items-center justify-center">
+                    <span class="material-symbols-outlined text-[16px]" aria-hidden="true">home</span>
+                  </span>
+                  <span class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Hogar</span>
+                </div>
+                <span class="font-mono text-mono-md text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">$ 18.900 / $ 25.000</span>
+              </div>
+              <div class="w-full h-2 rounded-full bg-light-surface-container dark:bg-dark-surface-container overflow-hidden">
+                <div class="h-full rounded-full bg-butter-bg dark:bg-dark-butter-bg" style="width: 76%;"></div>
+              </div>
+            </div>
+
+            <div class="p-gutter-md flex flex-col gap-gutter-xs">
+              <div class="flex items-center justify-between">
+                <div class="flex items-center gap-gutter-sm">
+                  <span class="w-8 h-8 rounded-full bg-income-bg dark:bg-dark-income-bg text-income-fg dark:text-dark-income-fg inline-flex items-center justify-center">
+                    <span class="material-symbols-outlined text-[16px]" aria-hidden="true">directions_bus</span>
+                  </span>
+                  <span class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Transporte</span>
+                </div>
+                <span class="font-mono text-mono-md text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">$ 3.500 / $ 12.000</span>
+              </div>
+              <div class="w-full h-2 rounded-full bg-light-surface-container dark:bg-dark-surface-container overflow-hidden">
+                <div class="h-full rounded-full bg-income-bg dark:bg-dark-income-bg" style="width: 29%;"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Panel 3: Gastos e ingresos fijos -->
+        <section id="panel-fijos" role="tabpanel" aria-labelledby="tab-fijos" hidden class="plan-panel flex flex-col gap-gutter-md">
+          <div class="rounded-lg bg-income-bg dark:bg-dark-income-bg text-income-fg dark:text-dark-income-fg p-gutter-md flex items-center justify-between gap-gutter-sm">
+            <div class="flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-sm">Balance fijo mensual</span>
+              <span class="font-headline text-headline-lg tabular-nums">+ $ 166.100</span>
+            </div>
+            <span class="font-label text-label-sm px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-income-fg dark:text-dark-income-fg">
+              3 activos
+            </span>
+          </div>
+
+          <div class="rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
+            <!-- Fixed Item 1 -->
+            <div class="p-gutter-md flex items-center justify-between gap-gutter-sm">
+              <div class="flex items-center gap-gutter-sm">
+                <span class="w-9 h-9 rounded-full bg-income-bg dark:bg-dark-income-bg text-income-fg dark:text-dark-income-fg inline-flex items-center justify-center">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true">payments</span>
+                </span>
+                <div class="flex flex-col">
+                  <span class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Sueldo mensual</span>
+                  <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">Día 1 · + $ 185.000</span>
+                </div>
+              </div>
+              <button type="button" role="switch" aria-checked="true" aria-label="Activar sueldo mensual" class="fixed-switch relative inline-flex h-6 w-11 shrink-0 items-center rounded-full bg-light-primary dark:bg-dark-primary transition-colors duration-state-change">
+                <span class="inline-block h-4 w-4 translate-x-6 rounded-full bg-light-on-primary dark:bg-dark-on-primary transition-transform duration-state-change"></span>
+              </button>
+            </div>
+
+            <!-- Fixed Item 2 -->
+            <div class="p-gutter-md flex items-center justify-between gap-gutter-sm">
+              <div class="flex items-center gap-gutter-sm">
+                <span class="w-9 h-9 rounded-full bg-expense-bg dark:bg-dark-expense-bg text-expense-fg dark:text-dark-expense-fg inline-flex items-center justify-center">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true">home</span>
+                </span>
+                <div class="flex flex-col">
+                  <span class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Internet fibra óptica</span>
+                  <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">Día 13 · - $ 18.900</span>
+                </div>
+              </div>
+              <button type="button" role="switch" aria-checked="true" aria-label="Activar internet fibra óptica" class="fixed-switch relative inline-flex h-6 w-11 shrink-0 items-center rounded-full bg-light-primary dark:bg-dark-primary transition-colors duration-state-change">
+                <span class="inline-block h-4 w-4 translate-x-6 rounded-full bg-light-on-primary dark:bg-dark-on-primary transition-transform duration-state-change"></span>
+              </button>
+            </div>
+
+            <!-- Fixed Item 3 -->
+            <div class="p-gutter-md flex items-center justify-between gap-gutter-sm">
+              <div class="flex items-center gap-gutter-sm">
+                <span class="w-9 h-9 rounded-full bg-saving-bg dark:bg-dark-saving-bg text-saving-fg dark:text-dark-saving-fg inline-flex items-center justify-center">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true">shield</span>
+                </span>
+                <div class="flex flex-col">
+                  <span class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Aporte emergencia</span>
+                  <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">Día 14 · → $ 25.000</span>
+                </div>
+              </div>
+              <button type="button" role="switch" aria-checked="true" aria-label="Activar aporte emergencia" class="fixed-switch relative inline-flex h-6 w-11 shrink-0 items-center rounded-full bg-light-primary dark:bg-dark-primary transition-colors duration-state-change">
+                <span class="inline-block h-4 w-4 translate-x-6 rounded-full bg-light-on-primary dark:bg-dark-on-primary transition-transform duration-state-change"></span>
+              </button>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Bottom Primary CTA -->
+      <footer class="pt-gutter-sm pb-gutter-xs">
+        <!-- COMPONENT: button-with-icon -->
+        <button id="plan-cta" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-md rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-primary-container dark:hover:bg-dark-primary-container dark:hover:text-dark-on-primary-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary active:opacity-90">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">add</span>
+          <span id="plan-cta-label" data-design-text-token="label-lg">Crear nueva alcancía</span>
+        </button>
+      </footer>
+
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const tabs = document.querySelectorAll('.plan-tab');
+      const panels = document.querySelectorAll('.plan-panel');
+      const ctaLabel = document.getElementById('plan-cta-label');
+      const themeBtn = document.getElementById('theme-toggle-btn');
+      const themeIcon = document.getElementById('theme-toggle-icon');
+
+      if (themeBtn) {
+        themeBtn.addEventListener('click', () => {
+          const isDark = document.documentElement.classList.toggle('dark');
+          themeBtn.setAttribute('aria-pressed', isDark ? 'true' : 'false');
+          themeIcon.textContent = isDark ? 'light_mode' : 'bedtime';
+          themeBtn.setAttribute('aria-label', isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro cálido');
+        });
+      }
+
+      const tabColors = {
+        'tab-metas': 'bg-saving-bg dark:bg-dark-saving-bg text-saving-fg dark:text-dark-saving-fg',
+        'tab-presupuestos': 'bg-expense-bg dark:bg-dark-expense-bg text-expense-fg dark:text-dark-expense-fg',
+        'tab-fijos': 'bg-income-bg dark:bg-dark-income-bg text-income-fg dark:text-dark-income-fg'
+      };
+
+      tabs.forEach(tab => {
+        tab.addEventListener('click', () => {
+          const targetId = tab.dataset.panel;
+          tabs.forEach(t => {
+            const active = t === tab;
+            t.setAttribute('aria-selected', active ? 'true' : 'false');
+            t.tabIndex = active ? 0 : -1;
+            t.className = active
+              ? `plan-tab py-gutter-sm px-gutter-sm rounded-full ${tabColors[t.id]} font-label text-label-lg transition-colors duration-state-change ease-state-change`
+              : 'plan-tab py-gutter-sm px-gutter-sm rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-lg transition-colors duration-state-change ease-state-change hover:text-light-on-surface dark:hover:text-dark-on-surface';
+          });
+          panels.forEach(p => {
+            p.hidden = p.id !== targetId;
+          });
+          ctaLabel.textContent = tab.dataset.cta;
+        });
+      });
+
+      document.querySelectorAll('.fixed-switch').forEach(sw => {
+        sw.addEventListener('click', () => {
+          const active = sw.getAttribute('aria-checked') === 'true';
+          const next = !active;
+          sw.setAttribute('aria-checked', next ? 'true' : 'false');
+          sw.classList.toggle('bg-light-primary', next);
+          sw.classList.toggle('dark:bg-dark-primary', next);
+          sw.classList.toggle('bg-light-surface-container-highest', !next);
+          sw.classList.toggle('dark:bg-dark-surface-container-highest', !next);
+          const knob = sw.querySelector('span');
+          knob.classList.toggle('translate-x-6', next);
+          knob.classList.toggle('translate-x-1', !next);
+          knob.classList.toggle('bg-light-on-primary', next);
+          knob.classList.toggle('dark:bg-dark-on-primary', next);
+          knob.classList.toggle('bg-light-on-surface-variant', !next);
+          knob.classList.toggle('dark:bg-dark-on-surface-variant', !next);
+        });
+      });
+    })();
+  </script>
+
+
+
+</body></html>

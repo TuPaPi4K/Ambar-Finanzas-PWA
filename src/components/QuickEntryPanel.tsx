@@ -1,0 +1,604 @@
+import React, { useMemo, useState } from 'react';
+import {
+  BudgetLimit,
+  CurrencyCode,
+  MovementType,
+  SavingsGoal,
+} from '../types/ambar';
+import {
+  BS_PREFIX,
+  formatCurrency,
+  formatNumberVE,
+  formatUSD,
+  parseFormattedAmount,
+} from '../utils/format';
+import { AmbarLogo } from './AmbarLogo';
+import { MaterialIcon } from './MaterialIcon';
+
+interface QuickEntryPanelProps {
+  variant: 'compact' | 'full';
+  currency: CurrencyCode;
+  hideAmounts: boolean;
+  darkMode: boolean;
+  bcvRate: number;
+  budgets: (BudgetLimit & { spent: number; pct: number })[];
+  goals: SavingsGoal[];
+  onToggleDarkMode?: () => void;
+  onNavigateResumen?: () => void;
+  onSaveMovement: (input: {
+    type: MovementType;
+    amount: number;
+    category: string;
+    note: string;
+    dateGroup: string;
+    recurring: boolean;
+  }) => void;
+}
+
+const DATE_OPTIONS = ['Hoy · 15 dic', 'Ayer · 14 dic', '13 dic'];
+
+const TYPE_CONFIG: Record<
+  MovementType,
+  {
+    label: string;
+    eyebrow: string;
+    cta: string;
+    heading: string;
+    tabClass: string;
+    chipSelectedClass: string;
+    items: { name: string; icon: string }[];
+  }
+> = {
+  gasto: {
+    label: 'Gasto',
+    eyebrow: 'Monto del gasto',
+    cta: 'Guardar gasto',
+    heading: 'Categoría',
+    tabClass:
+      'bg-expense-bg dark:bg-dark-expense-bg text-expense-fg dark:text-dark-expense-fg',
+    chipSelectedClass:
+      'bg-expense-bg dark:bg-dark-expense-bg text-expense-fg dark:text-dark-expense-fg border-light-secondary-container dark:border-dark-outline-variant',
+    items: [
+      { name: 'Comida', icon: 'restaurant' },
+      { name: 'Transporte', icon: 'directions_bus' },
+      { name: 'Hogar', icon: 'home' },
+      { name: 'Café', icon: 'local_cafe' },
+      { name: 'Salud', icon: 'favorite' },
+    ],
+  },
+  ingreso: {
+    label: 'Ingreso',
+    eyebrow: 'Monto del ingreso',
+    cta: 'Registrar ingreso',
+    heading: 'Origen',
+    tabClass:
+      'bg-income-bg dark:bg-dark-income-bg text-income-fg dark:text-dark-income-fg',
+    chipSelectedClass:
+      'bg-income-bg dark:bg-dark-income-bg text-income-fg dark:text-dark-income-fg border-income-bg dark:border-dark-income-bg',
+    items: [
+      { name: 'Sueldo', icon: 'payments' },
+      { name: 'Freelance', icon: 'laptop_mac' },
+      { name: 'Venta', icon: 'storefront' },
+      { name: 'Reembolso', icon: 'undo' },
+    ],
+  },
+  ahorro: {
+    label: 'Ahorro',
+    eyebrow: 'Monto para ahorrar',
+    cta: 'Sumar al ahorro',
+    heading: 'Alcancía o meta',
+    tabClass:
+      'bg-saving-bg dark:bg-dark-saving-bg text-saving-fg dark:text-dark-saving-fg',
+    chipSelectedClass:
+      'bg-saving-bg dark:bg-dark-saving-bg text-saving-fg dark:text-dark-saving-fg border-light-primary-container dark:border-dark-outline-variant',
+    items: [
+      { name: 'Fondo emergencia', icon: 'shield' },
+      { name: 'Viaje', icon: 'flight_takeoff' },
+      { name: 'Casa', icon: 'cottage' },
+      { name: 'Ahorro libre', icon: 'savings' },
+    ],
+  },
+};
+
+export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({
+  variant,
+  currency,
+  hideAmounts,
+  darkMode,
+  bcvRate,
+  budgets,
+  goals,
+  onToggleDarkMode,
+  onNavigateResumen,
+  onSaveMovement,
+}) => {
+  const [type, setType] = useState<MovementType>('gasto');
+  const [category, setCategory] = useState<string>('Comida');
+  const [amountStr, setAmountStr] = useState<string>('0');
+  const [note, setNote] = useState<string>('');
+  const [recurring, setRecurring] = useState<boolean>(false);
+  const [dateIdx, setDateIdx] = useState<number>(0);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+
+  const cfg = TYPE_CONFIG[type];
+  const parsedAmount = useMemo(
+    () => parseFormattedAmount(amountStr),
+    [amountStr]
+  );
+
+  const handleSelectType = (nextType: MovementType) => {
+    setType(nextType);
+    setCategory(TYPE_CONFIG[nextType].items[0].name);
+  };
+
+  const handleAmountChange = (raw: string) => {
+    // Strip dots used as thousand separators and keep only digits + optional single comma
+    let cleaned = raw.replace(/\./g, '').replace(/[^\d,]/g, '');
+    const commaIdx = cleaned.indexOf(',');
+    if (commaIdx !== -1) {
+      const intRaw = cleaned.slice(0, commaIdx) || '0';
+      const decRaw = cleaned
+        .slice(commaIdx + 1)
+        .replace(/,/g, '')
+        .slice(0, 2);
+      const intNum = parseInt(intRaw, 10) || 0;
+      const formattedInt = formatNumberVE(intNum, 0);
+      setAmountStr(`${formattedInt},${decRaw}`);
+      return;
+    }
+
+    if (cleaned === '') {
+      setAmountStr('0');
+      return;
+    }
+
+    const num = parseInt(cleaned, 10) || 0;
+    setAmountStr(formatNumberVE(num, 0));
+  };
+
+  const handleAmountFocus = (e: React.FocusEvent<HTMLInputElement>) => {
+    if (amountStr === '0') {
+      e.target.select();
+    }
+  };
+
+  const handleAmountBlur = () => {
+    if (!amountStr.trim() || parseFormattedAmount(amountStr) === 0) {
+      setAmountStr('0');
+    }
+  };
+
+  const contextHint = useMemo(() => {
+    if (type === 'gasto') {
+      const budget = budgets.find(
+        (b) => b.category.toLowerCase() === category.toLowerCase()
+      );
+      if (budget) {
+        const remaining = Math.max(0, budget.limit - budget.spent);
+        return `Quedan ${formatCurrency(remaining, currency, hideAmounts)} disponibles en ${budget.category}`;
+      }
+      return `Presupuesto mensual activo en ${category}`;
+    }
+    if (type === 'ingreso') {
+      return `Se sumará a tu balance de ${category}`;
+    }
+    const matchingGoal = goals.find(
+      (g) =>
+        g.name.toLowerCase() === category.toLowerCase() ||
+        (category === 'Viaje' && g.name.toLowerCase().includes('viaje')) ||
+        (category === 'Fondo emergencia' &&
+          g.name.toLowerCase().includes('emergencia'))
+    );
+    if (matchingGoal) {
+      return `Llevas ${formatCurrency(matchingGoal.saved, currency, hideAmounts)} de ${formatCurrency(matchingGoal.target, currency, hideAmounts)}`;
+    }
+    return `Meta activa: ${category}`;
+  }, [type, category, budgets, goals, currency, hideAmounts]);
+
+  const handleSave = () => {
+    const amount = parseFormattedAmount(amountStr);
+    if (amount <= 0) {
+      setToastMsg('Ingresa un monto mayor a 0');
+      window.setTimeout(() => setToastMsg(null), 2200);
+      return;
+    }
+
+    onSaveMovement({
+      type,
+      amount,
+      category,
+      note,
+      dateGroup: DATE_OPTIONS[dateIdx],
+      recurring,
+    });
+
+    const actionWord =
+      type === 'gasto'
+        ? 'Gasto'
+        : type === 'ingreso'
+          ? 'Ingreso'
+          : 'Ahorro';
+    setToastMsg(
+      `${actionWord}: ${formatCurrency(amount, currency)} en ${category}`
+    );
+    setAmountStr('0');
+    setNote('');
+    window.setTimeout(() => setToastMsg(null), 2500);
+  };
+
+  if (variant === 'compact') {
+    return (
+      <div className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-lg flex flex-col gap-gutter-md">
+        <div className="flex items-center justify-between gap-gutter-sm">
+          <h2 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
+            Registro rápido
+          </h2>
+          <button
+            type="button"
+            onClick={() => setDateIdx((i) => (i + 1) % DATE_OPTIONS.length)}
+            className="px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container dark:bg-dark-surface-container font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            {DATE_OPTIONS[dateIdx]
+              .replace('Hoy · ', 'Hoy, ')
+              .replace('Ayer · ', 'Ayer, ')}
+          </button>
+        </div>
+
+        {/* Type Tabs */}
+        <div
+          role="tablist"
+          aria-label="Tipo de movimiento"
+          className="grid grid-cols-3 gap-gutter-xs p-gutter-xs rounded-full bg-light-surface-container-high dark:bg-dark-surface-container"
+        >
+          {(['gasto', 'ingreso', 'ahorro'] as MovementType[]).map((t) => {
+            const active = type === t;
+            return (
+              <button
+                key={t}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => handleSelectType(t)}
+                className={`py-gutter-xs px-gutter-sm rounded-full font-label text-label-lg transition-colors duration-state-change whitespace-nowrap cursor-pointer ${
+                  active
+                    ? TYPE_CONFIG[t].tabClass
+                    : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
+                }`}
+              >
+                {TYPE_CONFIG[t].label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Amount Input — Always 0 unless user enters an amount, no quick increment pills */}
+        <div className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container p-gutter-md flex flex-col items-center gap-gutter-xs">
+          <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            {cfg.eyebrow}
+          </span>
+          <div className="flex items-baseline justify-center gap-gutter-xs">
+            <span className="font-headline text-headline-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              {BS_PREFIX}
+            </span>
+            <input
+              type="text"
+              inputMode="decimal"
+              aria-label="Monto en bolívares"
+              value={amountStr}
+              onChange={(e) => handleAmountChange(e.target.value)}
+              onFocus={handleAmountFocus}
+              onBlur={handleAmountBlur}
+              className="w-40 text-center bg-transparent border-0 p-0 font-display text-headline-lg text-light-on-surface dark:text-dark-on-surface tabular-nums focus:ring-0 focus:outline-none"
+            />
+          </div>
+          <span className="font-mono text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+            ≈ {formatUSD(parsedAmount, bcvRate)} (BCV)
+          </span>
+        </div>
+
+        {/* Categories */}
+        <div className="flex flex-wrap gap-gutter-xs">
+          {cfg.items.map((item) => {
+            const selected = item.name === category;
+            return (
+              <button
+                key={item.name}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => setCategory(item.name)}
+                className={`px-gutter-md py-gutter-xs rounded-full font-label text-label-sm transition-colors duration-state-change whitespace-nowrap cursor-pointer ${
+                  selected
+                    ? cfg.chipSelectedClass
+                    : 'bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high'
+                }`}
+              >
+                {item.name}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Note & Recurring */}
+        <input
+          type="text"
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          placeholder="Nota opcional (ej. Almuerzo)"
+          className="w-full px-gutter-md py-gutter-sm rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-body text-body-md placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary focus:outline-none"
+        />
+
+        <div className="flex items-center justify-between px-gutter-sm py-gutter-xs">
+          <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">
+            Repetir cada mes
+          </span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={recurring}
+            aria-label="Repetir cada mes"
+            onClick={() => setRecurring((r) => !r)}
+            className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors cursor-pointer ${
+              recurring
+                ? 'bg-light-primary dark:bg-dark-primary'
+                : 'bg-light-surface-container-highest dark:bg-dark-surface-container-highest'
+            }`}
+          >
+            <span
+              className={`inline-block h-4 w-4 rounded-full transition-transform ${
+                recurring
+                  ? 'translate-x-6 bg-light-on-primary dark:bg-dark-on-primary'
+                  : 'translate-x-1 bg-light-on-surface-variant dark:bg-dark-on-surface-variant'
+              }`}
+            />
+          </button>
+        </div>
+
+        {toastMsg && (
+          <div
+            role="status"
+            className="px-gutter-md py-gutter-xs rounded-full bg-income-bg dark:bg-dark-income-bg text-income-fg dark:text-dark-income-fg font-label text-label-sm text-center"
+          >
+            {toastMsg}
+          </div>
+        )}
+
+        <button
+          type="button"
+          onClick={handleSave}
+          className="w-full min-h-[44px] inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-md rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg hover:bg-light-primary-container dark:hover:bg-dark-primary-container dark:hover:text-dark-on-primary-container transition-colors cursor-pointer"
+        >
+          <MaterialIcon name="check" size={18} />
+          <span>{cfg.cta}</span>
+        </button>
+      </div>
+    );
+  }
+
+  // Full Mobile Screen Mode (Registro_r_pido.html)
+  return (
+    <div className="w-full max-w-md mx-auto flex flex-col flex-1 justify-between gap-gutter-md">
+      <header className="flex items-center justify-between gap-gutter-sm">
+        <div className="flex items-center gap-gutter-sm">
+          <button
+            type="button"
+            onClick={onNavigateResumen}
+            aria-label="Ir al resumen del mes"
+            className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface transition-colors hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high cursor-pointer"
+          >
+            <MaterialIcon name="bar_chart" size={20} />
+          </button>
+          <AmbarLogo className="w-7 h-7" />
+          <span className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
+            Ambar
+          </span>
+        </div>
+
+        <div className="flex items-center gap-gutter-xs">
+          <button
+            type="button"
+            onClick={() => setDateIdx((i) => (i + 1) % DATE_OPTIONS.length)}
+            className="inline-flex items-center gap-gutter-xs min-h-[40px] px-gutter-md py-gutter-sm rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm transition-colors hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high whitespace-nowrap cursor-pointer"
+          >
+            <MaterialIcon name="calendar_today" size={16} />
+            <span>
+              {DATE_OPTIONS[dateIdx]
+                .replace('Hoy · ', 'Hoy, ')
+                .replace('Ayer · ', 'Ayer, ')}
+            </span>
+          </button>
+
+          {onToggleDarkMode && (
+            <button
+              type="button"
+              onClick={onToggleDarkMode}
+              aria-pressed={darkMode}
+              aria-label={
+                darkMode
+                  ? 'Cambiar a modo claro'
+                  : 'Cambiar a modo oscuro cálido'
+              }
+              className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface transition-colors hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high cursor-pointer"
+            >
+              <MaterialIcon
+                name={darkMode ? 'light_mode' : 'bedtime'}
+                size={20}
+              />
+            </button>
+          )}
+        </div>
+      </header>
+
+      <div className="flex flex-col gap-gutter-md flex-1">
+        {/* Segmented Movement Type Tabs */}
+        <div
+          role="tablist"
+          aria-label="Tipo de movimiento"
+          className="grid grid-cols-3 gap-gutter-xs p-gutter-xs rounded-full bg-light-surface-container-high dark:bg-dark-surface-container"
+        >
+          {(['gasto', 'ingreso', 'ahorro'] as MovementType[]).map((t) => {
+            const active = type === t;
+            return (
+              <button
+                key={t}
+                role="tab"
+                type="button"
+                aria-selected={active}
+                onClick={() => handleSelectType(t)}
+                className={`py-gutter-sm px-gutter-md rounded-full font-label text-label-lg transition-colors duration-state-change whitespace-nowrap cursor-pointer ${
+                  active
+                    ? TYPE_CONFIG[t].tabClass
+                    : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
+                }`}
+              >
+                {TYPE_CONFIG[t].label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Hero Amount Card — Always 0 unless user types something, no quick increment pills */}
+        <section className="w-full rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-lg flex flex-col items-center gap-gutter-sm">
+          <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            {cfg.eyebrow}
+          </span>
+
+          <div className="flex items-baseline justify-center gap-gutter-xs w-full">
+            <span className="font-headline text-headline-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              {BS_PREFIX}
+            </span>
+            <input
+              type="text"
+              inputMode="decimal"
+              aria-label="Monto en bolívares"
+              value={amountStr}
+              onChange={(e) => handleAmountChange(e.target.value)}
+              onFocus={handleAmountFocus}
+              onBlur={handleAmountBlur}
+              className="w-48 text-center bg-transparent border-0 p-0 font-display text-display-lg-mobile sm:text-display-lg text-light-on-surface dark:text-dark-on-surface tabular-nums focus:ring-0 focus:outline-none"
+            />
+          </div>
+
+          <span className="font-mono text-mono-md text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+            ≈ {formatUSD(parsedAmount, bcvRate)} (BCV)
+          </span>
+
+          <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant text-center pt-gutter-xs tabular-nums">
+            {contextHint}
+          </p>
+        </section>
+
+        {/* Category / Goal Chips */}
+        <section className="flex flex-col gap-gutter-sm">
+          <div className="flex items-center justify-between">
+            <h2 className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">
+              {cfg.heading}
+            </h2>
+            <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Toca para elegir
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-gutter-sm">
+            {cfg.items.map((item) => {
+              const selected = item.name === category;
+              return (
+                <button
+                  key={item.name}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => setCategory(item.name)}
+                  className={`inline-flex items-center gap-gutter-xs min-h-[44px] px-gutter-md py-gutter-sm rounded-full border font-label text-label-lg transition-colors duration-state-change whitespace-nowrap cursor-pointer ${
+                    selected
+                      ? cfg.chipSelectedClass
+                      : 'bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant border-light-outline-variant dark:border-dark-outline-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high'
+                  }`}
+                >
+                  <MaterialIcon name={item.icon} size={18} />
+                  <span>{item.name}</span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Note & Recurring */}
+        <section className="flex flex-col gap-gutter-sm">
+          <label className="flex flex-col gap-gutter-xs w-full">
+            <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Nota opcional
+            </span>
+            <div className="relative flex items-center">
+              <MaterialIcon
+                name="edit_note"
+                size={18}
+                className="text-light-on-surface-variant dark:text-dark-on-surface-variant absolute left-3 pointer-events-none"
+              />
+              <input
+                type="text"
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder="Ej. Almuerzo del martes"
+                className="w-full pl-10 pr-gutter-md py-gutter-sm rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-body text-body-md placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant focus:border-light-primary focus:ring-1 focus:ring-light-primary focus:outline-none"
+              />
+            </div>
+          </label>
+
+          <div className="flex items-center justify-between px-gutter-md py-gutter-sm rounded-md bg-light-surface-container dark:bg-dark-surface-container">
+            <div className="flex items-center gap-gutter-sm">
+              <MaterialIcon
+                name="autorenew"
+                size={18}
+                className="text-light-on-surface-variant dark:text-dark-on-surface-variant"
+              />
+              <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">
+                Repetir cada mes
+              </span>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={recurring}
+              aria-label="Repetir cada mes"
+              onClick={() => setRecurring((r) => !r)}
+              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-state-change cursor-pointer ${
+                recurring
+                  ? 'bg-light-primary dark:bg-dark-primary'
+                  : 'bg-light-surface-container-highest dark:bg-dark-surface-container-highest'
+              }`}
+            >
+              <span
+                className={`inline-block h-4 w-4 rounded-full transition-transform duration-state-change ${
+                  recurring
+                    ? 'translate-x-6 bg-light-on-primary dark:bg-dark-on-primary'
+                    : 'translate-x-1 bg-light-on-surface-variant dark:bg-dark-on-surface-variant'
+                }`}
+              />
+            </button>
+          </div>
+        </section>
+      </div>
+
+      {/* Bottom CTA */}
+      <footer className="flex flex-col gap-gutter-sm pt-gutter-sm">
+        {toastMsg && (
+          <div
+            role="status"
+            className="flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-sm rounded-full bg-income-bg dark:bg-dark-income-bg text-income-fg dark:text-dark-income-fg font-label text-label-sm"
+          >
+            <MaterialIcon name="check_circle" size={16} />
+            <span>{toastMsg}</span>
+          </div>
+        )}
+
+        <button
+          type="button"
+          onClick={handleSave}
+          className="w-full min-h-[48px] inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-md rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg transition-colors duration-state-change hover:bg-light-primary-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary active:opacity-90 cursor-pointer"
+        >
+          <MaterialIcon name="check" size={20} />
+          <span>{cfg.cta}</span>
+        </button>
+      </footer>
+    </div>
+  );
+};

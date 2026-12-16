@@ -1,0 +1,6 @@
+{
+  "name": "Ambar — Finanzas Personales",
+  "description": "Aplicación web progresiva (PWA) para registrar movimientos, controlar presupuestos mensuales y hacer seguimiento de metas de ahorro.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

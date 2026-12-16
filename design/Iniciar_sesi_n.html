@@ -1,0 +1,244 @@
+<!DOCTYPE html><html lang="es"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Iniciar sesión — Ambar</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="d32d7363a5354a76===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'income-bg': '#D8E8DF',
+        'income-fg': '#234232',
+        'expense-bg': '#F8DFD1',
+        'expense-fg': '#5B2E1E',
+        'saving-bg': '#E8DAFF',
+        'saving-fg': '#372855',
+        'butter-bg': '#F5ECCD',
+        'butter-fg': '#454101',
+        'dark-income-bg': '#2C3E35',
+        'dark-income-fg': '#CDE4D7',
+        'dark-expense-bg': '#473129',
+        'dark-expense-fg': '#F5D4C6',
+        'dark-saving-bg': '#3B314C',
+        'dark-saving-fg': '#E5D8FC',
+        'dark-butter-bg': '#433C25',
+        'dark-butter-fg': '#EFE4B8',
+        'light-primary': '#534372',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#6B5B8C',
+        'light-on-primary-container': '#E8DAFF',
+        'light-secondary': '#7C563D',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FDCAAB',
+        'light-on-secondary-container': '#78533B',
+        'light-tertiary': '#656020',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#B4AE65',
+        'light-on-tertiary-container': '#454101',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F7F3ED',
+        'light-on-background': '#1C1C18',
+        'light-surface': '#F7F3ED',
+        'light-surface-dim': '#DDD9D4',
+        'light-surface-bright': '#FDF9F3',
+        'light-surface-container-lowest': '#FDF9F3',
+        'light-surface-container-low': '#F7F3ED',
+        'light-surface-container': '#F1EDE7',
+        'light-surface-container-high': '#EBE8E2',
+        'light-surface-container-highest': '#E6E2DC',
+        'light-on-surface': '#1C1C18',
+        'light-surface-variant': '#E7E0EB',
+        'light-on-surface-variant': '#49454E',
+        'light-outline': '#7A757F',
+        'light-outline-variant': '#CBC4CF',
+        'light-inverse-surface': '#31302D',
+        'light-inverse-on-surface': '#F4F0EA',
+        'light-inverse-primary': '#D1BDF5',
+        'dark-primary': '#D6C4F7',
+        'dark-on-primary': '#372855',
+        'dark-primary-container': '#5C4D7D',
+        'dark-on-primary-container': '#EDE2FF',
+        'dark-secondary': '#F0C1A3',
+        'dark-on-secondary': '#472914',
+        'dark-secondary-container': '#6B4730',
+        'dark-on-secondary-container': '#F7D9C6',
+        'dark-tertiary': '#D6CF86',
+        'dark-on-tertiary': '#353200',
+        'dark-tertiary-container': '#5D5822',
+        'dark-on-tertiary-container': '#EFE8A2',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#7A2825',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#26221E',
+        'dark-on-background': '#EFE9E1',
+        'dark-surface': '#26221E',
+        'dark-surface-dim': '#211D1A',
+        'dark-surface-bright': '#4B443D',
+        'dark-surface-container-lowest': '#211D1A',
+        'dark-surface-container-low': '#2E2924',
+        'dark-surface-container': '#36302B',
+        'dark-surface-container-high': '#403933',
+        'dark-surface-container-highest': '#4B433C',
+        'dark-on-surface': '#EFE9E1',
+        'dark-surface-variant': '#463F39',
+        'dark-on-surface-variant': '#CEC5BA',
+        'dark-outline': '#9C9389',
+        'dark-outline-variant': '#4D453E',
+        'dark-inverse-surface': '#EFE9E1',
+        'dark-inverse-on-surface': '#2E2924',
+        'dark-inverse-primary': '#6B5B8C',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Wix Madefor Display"', 'sans-serif'],
+        'headline': ['"Wix Madefor Display"', 'sans-serif'],
+        'title': ['"Lato"', 'sans-serif'],
+        'body': ['"Lato"', 'sans-serif'],
+        'label': ['"Lato"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['44px', { lineHeight: '52px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '40px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '700' }],
+        'body-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'mono-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;600;700&amp;family=Source+Code+Pro:wght@500&amp;family=Wix+Madefor+Display:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-surface-container-low dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased transition-colors duration-state-change">
+
+  <button id="theme-toggle-btn" type="button" aria-pressed="false" aria-label="Cambiar a modo oscuro cálido" class="fixed top-gutter-md right-gutter-md inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary">
+    <span id="theme-toggle-icon" class="material-symbols-outlined text-[20px]" aria-hidden="true">bedtime</span>
+  </button>
+
+  <main class="min-h-screen w-full flex flex-col items-center justify-center px-page-margin py-gutter-xl">
+    <div class="w-full max-w-md flex flex-col gap-gutter-lg">
+
+      <!-- Minimalist Brand Header -->
+      <header class="flex flex-col items-center gap-gutter-sm text-center">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrBcY_ZB-c-4HH5GzYBdV2Tfk_VG4GJYTtlxiYA3keXwNqOm5Ov5D4ALA-HQJClO01BrqDiE2QM5OTGGhuz1TzM5Srbm760b-odc2EivQm68_7yqvW7nv1bFWwJzeRbuWPHI0rU-utgvuU-j30b2R09l9MGQ2im_ttC_DHwD8kfDOWKEi4iAxKDTFWUj2m-QS93vRPoyCfThI2FfHsv2MJAQl1nCnVcsOeJ3ZxjRrj0vgR8EuSs" alt="Logo Ambar" class="w-16 h-16 object-contain" data-stitch-original-src="233e1d8d913560fd===../../images/logo_ambar.png">
+        <h1 class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">Ambar</h1>
+      </header>
+
+      <!-- Login Card: Only Username + Password + Submit -->
+      <form id="login-form" class="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-lg flex flex-col gap-gutter-md" novalidate>
+        <!-- COMPONENT: input-field-icon -->
+        <label data-component-id="input-field-icon" data-component-type="input-field" data-component-variant="with-icon" class="flex flex-col gap-gutter-xs w-full">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Usuario</span>
+          <div class="relative flex items-center">
+            <span aria-hidden="true" class="material-symbols-outlined text-[18px] text-light-on-surface-variant dark:text-dark-on-surface-variant absolute left-3">person</span>
+            <input id="username-input" type="text" autocomplete="username" placeholder="Tu usuario" class="w-full pl-10 pr-gutter-md py-gutter-sm rounded-md bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-body text-body-md placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary">
+          </div>
+        </label>
+
+        <!-- COMPONENT: input-field-icon -->
+        <label data-component-id="input-field-icon" data-component-type="input-field" data-component-variant="password" class="flex flex-col gap-gutter-xs w-full">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Contraseña</span>
+          <div class="relative flex items-center">
+            <span aria-hidden="true" class="material-symbols-outlined text-[18px] text-light-on-surface-variant dark:text-dark-on-surface-variant absolute left-3">lock</span>
+            <input id="password-input" type="password" autocomplete="current-password" placeholder="Tu contraseña" class="w-full pl-10 pr-10 py-gutter-sm rounded-md bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-body text-body-md placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary">
+            <button id="toggle-password" type="button" aria-label="Mostrar contraseña" class="absolute right-2.5 inline-flex items-center justify-center w-7 h-7 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high">
+              <span id="toggle-password-icon" class="material-symbols-outlined text-[18px]" aria-hidden="true">visibility</span>
+            </button>
+          </div>
+        </label>
+
+        <div id="login-feedback" hidden role="status" class="px-gutter-md py-gutter-xs rounded-full bg-income-bg dark:bg-dark-income-bg text-income-fg dark:text-dark-income-fg font-label text-label-sm text-center">
+          Ingresando a Ambar...
+        </div>
+
+        <!-- COMPONENT: button-primary -->
+        <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="submit" class="w-full mt-gutter-xs inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-md rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-primary-container dark:hover:bg-dark-primary-container dark:hover:text-dark-on-primary-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary active:opacity-90">
+          <span data-design-text-token="label-lg">Iniciar sesión</span>
+        </button>
+      </form>
+
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      const form = document.getElementById('login-form');
+      const pwdInput = document.getElementById('password-input');
+      const toggleBtn = document.getElementById('toggle-password');
+      const toggleIcon = document.getElementById('toggle-password-icon');
+      const feedback = document.getElementById('login-feedback');
+      const themeBtn = document.getElementById('theme-toggle-btn');
+      const themeIcon = document.getElementById('theme-toggle-icon');
+
+      if (themeBtn) {
+        themeBtn.addEventListener('click', () => {
+          const isDark = document.documentElement.classList.toggle('dark');
+          themeBtn.setAttribute('aria-pressed', isDark ? 'true' : 'false');
+          themeIcon.textContent = isDark ? 'light_mode' : 'bedtime';
+          themeBtn.setAttribute('aria-label', isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro cálido');
+        });
+      }
+
+      toggleBtn.addEventListener('click', () => {
+        const isPwd = pwdInput.type === 'password';
+        pwdInput.type = isPwd ? 'text' : 'password';
+        toggleIcon.textContent = isPwd ? 'visibility_off' : 'visibility';
+        toggleBtn.setAttribute('aria-label', isPwd ? 'Ocultar contraseña' : 'Mostrar contraseña');
+      });
+
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        feedback.hidden = false;
+        setTimeout(() => { feedback.hidden = true; }, 2200);
+      });
+    })();
+  </script>
+
+
+
+</body></html>

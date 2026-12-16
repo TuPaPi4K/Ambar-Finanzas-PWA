@@ -1,0 +1,208 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  /* Semantic Finance Colors (Light) */
+  --color-income-bg: #D8E8DF;
+  --color-income-fg: #234232;
+  --color-expense-bg: #F8DFD1;
+  --color-expense-fg: #5B2E1E;
+  --color-saving-bg: #E8DAFF;
+  --color-saving-fg: #372855;
+  --color-butter-bg: #F5ECCD;
+  --color-butter-fg: #454101;
+
+  /* Semantic Finance Colors (Dark) */
+  --color-dark-income-bg: #2C3E35;
+  --color-dark-income-fg: #CDE4D7;
+  --color-dark-expense-bg: #473129;
+  --color-dark-expense-fg: #F5D4C6;
+  --color-dark-saving-bg: #3B314C;
+  --color-dark-saving-fg: #E5D8FC;
+  --color-dark-butter-bg: #433C25;
+  --color-dark-butter-fg: #EFE4B8;
+
+  /* Light Palette */
+  --color-light-primary: #534372;
+  --color-light-on-primary: #FFFFFF;
+  --color-light-primary-container: #6B5B8C;
+  --color-light-on-primary-container: #E8DAFF;
+  --color-light-secondary: #7C563D;
+  --color-light-on-secondary: #FFFFFF;
+  --color-light-secondary-container: #FDCAAB;
+  --color-light-on-secondary-container: #78533B;
+  --color-light-tertiary: #656020;
+  --color-light-on-tertiary: #FFFFFF;
+  --color-light-tertiary-container: #B4AE65;
+  --color-light-on-tertiary-container: #454101;
+  --color-light-error: #BA1A1A;
+  --color-light-on-error: #FFFFFF;
+  --color-light-error-container: #FFDAD6;
+  --color-light-on-error-container: #93000A;
+  --color-light-background: #F7F3ED;
+  --color-light-on-background: #1C1C18;
+  --color-light-surface: #F7F3ED;
+  --color-light-surface-dim: #DDD9D4;
+  --color-light-surface-bright: #FDF9F3;
+  --color-light-surface-container-lowest: #FDF9F3;
+  --color-light-surface-container-low: #F7F3ED;
+  --color-light-surface-container: #F1EDE7;
+  --color-light-surface-container-high: #EBE8E2;
+  --color-light-surface-container-highest: #E6E2DC;
+  --color-light-on-surface: #1C1C18;
+  --color-light-surface-variant: #E7E0EB;
+  --color-light-on-surface-variant: #49454E;
+  --color-light-outline: #7A757F;
+  --color-light-outline-variant: #CBC4CF;
+  --color-light-inverse-surface: #31302D;
+  --color-light-inverse-on-surface: #F4F0EA;
+  --color-light-inverse-primary: #D1BDF5;
+
+  /* Dark Palette */
+  --color-dark-primary: #D6C4F7;
+  --color-dark-on-primary: #372855;
+  --color-dark-primary-container: #5C4D7D;
+  --color-dark-on-primary-container: #EDE2FF;
+  --color-dark-secondary: #F0C1A3;
+  --color-dark-on-secondary: #472914;
+  --color-dark-secondary-container: #6B4730;
+  --color-dark-on-secondary-container: #F7D9C6;
+  --color-dark-tertiary: #D6CF86;
+  --color-dark-on-tertiary: #353200;
+  --color-dark-tertiary-container: #5D5822;
+  --color-dark-on-tertiary-container: #EFE8A2;
+  --color-dark-error: #FFB4AB;
+  --color-dark-on-error: #690005;
+  --color-dark-error-container: #7A2825;
+  --color-dark-on-error-container: #FFDAD6;
+  --color-dark-background: #26221E;
+  --color-dark-on-background: #EFE9E1;
+  --color-dark-surface: #26221E;
+  --color-dark-surface-dim: #211D1A;
+  --color-dark-surface-bright: #4B443D;
+  --color-dark-surface-container-lowest: #211D1A;
+  --color-dark-surface-container-low: #2E2924;
+  --color-dark-surface-container: #36302B;
+  --color-dark-surface-container-high: #403933;
+  --color-dark-surface-container-highest: #4B433C;
+  --color-dark-on-surface: #EFE9E1;
+  --color-dark-surface-variant: #463F39;
+  --color-dark-on-surface-variant: #CEC5BA;
+  --color-dark-outline: #9C9389;
+  --color-dark-outline-variant: #4D453E;
+  --color-dark-inverse-surface: #EFE9E1;
+  --color-dark-inverse-on-surface: #2E2924;
+  --color-dark-inverse-primary: #6B5B8C;
+
+  /* Border Radius */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+
+  /* Spacing Gutters */
+  --spacing-gutter-xs: 4px;
+  --spacing-gutter-sm: 8px;
+  --spacing-gutter-md: 16px;
+  --spacing-gutter-lg: 24px;
+  --spacing-gutter-xl: 32px;
+  --spacing-page-margin: 20px;
+
+  /* Typography Families */
+  --font-display: "Wix Madefor Display", sans-serif;
+  --font-headline: "Wix Madefor Display", sans-serif;
+  --font-title: "Lato", sans-serif;
+  --font-body: "Lato", sans-serif;
+  --font-label: "Lato", sans-serif;
+  --font-mono: "Source Code Pro", monospace;
+
+  /* Transitions */
+  --transition-duration-state-change: 120ms;
+  --transition-duration-surface-enter: 220ms;
+  --transition-timing-function-state-change: ease-out;
+  --transition-timing-function-surface-enter: cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* Stitch Typographic Scale Utilities */
+@layer utilities {
+  .text-display-lg {
+    font-size: 44px;
+    line-height: 52px;
+    letter-spacing: -0.5px;
+    font-weight: 700;
+  }
+  .text-display-lg-mobile {
+    font-size: 32px;
+    line-height: 40px;
+    letter-spacing: -0.25px;
+    font-weight: 700;
+  }
+  .text-headline-lg {
+    font-size: 28px;
+    line-height: 36px;
+    letter-spacing: -0.2px;
+    font-weight: 600;
+  }
+  .text-headline-md {
+    font-size: 22px;
+    line-height: 28px;
+    letter-spacing: 0px;
+    font-weight: 600;
+  }
+  .text-title-md {
+    font-size: 16px;
+    line-height: 24px;
+    letter-spacing: 0px;
+    font-weight: 700;
+  }
+  .text-body-md {
+    font-size: 15px;
+    line-height: 22px;
+    letter-spacing: 0px;
+    font-weight: 400;
+  }
+  .text-label-lg {
+    font-size: 14px;
+    line-height: 20px;
+    letter-spacing: 0.1px;
+    font-weight: 600;
+  }
+  .text-label-sm {
+    font-size: 12px;
+    line-height: 16px;
+    letter-spacing: 0.2px;
+    font-weight: 600;
+  }
+  .text-mono-md {
+    font-size: 15px;
+    line-height: 22px;
+    letter-spacing: 0px;
+    font-weight: 500;
+  }
+}
+
+.material-symbols-outlined {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  line-height: 1 !important;
+  box-sizing: content-box;
+  overflow: hidden;
+  white-space: nowrap;
+  direction: ltr;
+  vertical-align: middle;
+  font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+}
+
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
