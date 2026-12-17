@@ -182,12 +182,15 @@
 }
 
 .material-symbols-outlined {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
   width: 1em;
   height: 1em;
   line-height: 1 !important;
   box-sizing: content-box;
-  overflow: hidden;
+  overflow: visible;
   white-space: nowrap;
   direction: ltr;
   vertical-align: middle;

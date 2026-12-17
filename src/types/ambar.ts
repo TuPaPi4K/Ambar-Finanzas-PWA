@@ -8,12 +8,14 @@ export type AppView =
   | 'resumen'
   | 'registro'
   | 'movimientos'
+  | 'ahorros'
   | 'planificacion'
   | 'ajustes';
 
 export interface Transaction {
   id: string;
   period: PeriodId;
+  isoDate?: string;
   dateGroup: string;
   time: string;
   type: MovementType;
@@ -38,6 +40,22 @@ export interface SavingsGoal {
   target: number;
   icon: string;
   tone: 'saving' | 'butter';
+}
+
+export interface SavingsBucket {
+  key: string;
+  name: string;
+  icon: string;
+  totalSaved: number;
+  periodSaved: number;
+  movementsCount: number;
+  lastDateLabel: string | null;
+  target: number;
+  goalId: string | null;
+  tone: 'saving' | 'butter';
+  sharePct: number;
+  targetPct: number;
+  transactions: Transaction[];
 }
 
 export interface BudgetLimit {

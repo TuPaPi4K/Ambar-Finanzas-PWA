@@ -9,15 +9,35 @@ import {
   FixedMovement,
   MovementType,
   PeriodId,
+  SavingsBucket,
   SavingsGoal,
   Transaction,
 } from '../types/ambar';
-import { getCategoryIcon, PERIODS, transactionsToCSV } from '../utils/format';
+import {
+  compareTransactionsByDateDesc,
+  formatDateGroupLabel,
+  getCategoryIcon,
+  getOffsetISODate,
+  PERIODS,
+  transactionsToCSV,
+} from '../utils/format';
 
-const STORAGE_KEY = 'ambar_finance_ves_v1';
+function normalizeSavingsKey(name: string): string {
+  const lower = name.trim().toLowerCase();
+  if (lower === 'emergencia' || lower.includes('emergencia')) {
+    return 'fondo emergencia';
+  }
+  if (lower === 'viaje verano') {
+    return 'viaje';
+  }
+  return lower;
+}
+
+const STORAGE_KEY = 'ambar_finance_clean_v1';
 
 function loadInitialState(): AmbarState {
   try {
+    localStorage.removeItem('ambar_finance_ves_v1');
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return INITIAL_AMBAR_STATE;
     const parsed = JSON.parse(raw) as Partial<AmbarState>;
@@ -66,7 +86,10 @@ export function useAmbarStore() {
   }, [state.settings.darkMode]);
 
   const periodTransactions = useMemo(
-    () => state.transactions.filter((t) => t.period === state.period),
+    () =>
+      state.transactions
+        .filter((t) => t.period === state.period)
+        .sort(compareTransactionsByDateDesc),
     [state.transactions, state.period]
   );
 
@@ -111,9 +134,139 @@ export function useAmbarStore() {
     });
   }, [periodTransactions, state.budgets]);
 
+  const savingsBuckets = useMemo<SavingsBucket[]>(() => {
+    const map = new Map<
+      string,
+      {
+        key: string;
+        name: string;
+        icon: string;
+        txTotal: number;
+        periodSaved: number;
+        goal: SavingsGoal | null;
+        tone: 'saving' | 'butter';
+        transactions: Transaction[];
+      }
+    >();
+
+    let toneCounter = 0;
+
+    for (const cat of state.categories) {
+      if (cat.type !== 'ahorro') continue;
+      const key = normalizeSavingsKey(cat.name);
+      if (!map.has(key)) {
+        map.set(key, {
+          key,
+          name: cat.name,
+          icon: cat.icon,
+          txTotal: 0,
+          periodSaved: 0,
+          goal: null,
+          tone: toneCounter % 2 === 0 ? 'saving' : 'butter',
+          transactions: [],
+        });
+        toneCounter += 1;
+      }
+    }
+
+    for (const g of state.goals) {
+      const key = normalizeSavingsKey(g.name);
+      const existing = map.get(key);
+      if (existing) {
+        existing.goal = g;
+        existing.tone = g.tone;
+      } else {
+        map.set(key, {
+          key,
+          name: g.name,
+          icon: g.icon,
+          txTotal: 0,
+          periodSaved: 0,
+          goal: g,
+          tone: g.tone,
+          transactions: [],
+        });
+        toneCounter += 1;
+      }
+    }
+
+    const sortedSavingTxs = state.transactions
+      .filter((tx) => tx.type === 'ahorro')
+      .sort(compareTransactionsByDateDesc);
+
+    for (const tx of sortedSavingTxs) {
+      const key = normalizeSavingsKey(tx.category);
+      let entry = map.get(key);
+      if (!entry) {
+        entry = {
+          key,
+          name: tx.category,
+          icon: tx.icon || getCategoryIcon(tx.category, 'ahorro'),
+          txTotal: 0,
+          periodSaved: 0,
+          goal: null,
+          tone: toneCounter % 2 === 0 ? 'saving' : 'butter',
+          transactions: [],
+        };
+        map.set(key, entry);
+        toneCounter += 1;
+      }
+      entry.txTotal += tx.amount;
+      if (tx.period === state.period) {
+        entry.periodSaved += tx.amount;
+      }
+      entry.transactions.push(tx);
+    }
+
+    const rawBuckets = Array.from(map.values()).map((b) => {
+      const totalSaved = b.goal
+        ? Math.max(b.txTotal, b.goal.saved)
+        : b.txTotal;
+      const target = b.goal?.target || 0;
+      const latest = b.transactions[0];
+      const lastDateLabel = latest
+        ? latest.isoDate
+          ? formatDateGroupLabel(latest.isoDate)
+          : latest.dateGroup
+        : null;
+      const targetPct =
+        target > 0 ? Math.min(100, Math.round((totalSaved / target) * 100)) : 0;
+
+      return {
+        key: b.key,
+        name: b.name,
+        icon: b.icon,
+        totalSaved,
+        periodSaved: b.periodSaved,
+        movementsCount: b.transactions.length,
+        lastDateLabel,
+        target,
+        goalId: b.goal?.id || null,
+        tone: b.tone,
+        sharePct: 0,
+        targetPct,
+        transactions: b.transactions,
+      };
+    });
+
+    const grandTotal = rawBuckets.reduce((acc, b) => acc + b.totalSaved, 0);
+
+    return rawBuckets
+      .map((b) => ({
+        ...b,
+        sharePct:
+          grandTotal > 0 ? Math.round((b.totalSaved / grandTotal) * 100) : 0,
+      }))
+      .sort((a, b) => {
+        if (b.totalSaved !== a.totalSaved) return b.totalSaved - a.totalSaved;
+        if (b.target !== a.target) return b.target - a.target;
+        return a.name.localeCompare(b.name);
+      });
+  }, [state.categories, state.goals, state.transactions, state.period]);
+
   const totalGoalsSaved = useMemo(
-    () => state.goals.reduce((acc, g) => acc + g.saved, 0),
-    [state.goals]
+    () => savingsBuckets.reduce((acc, b) => acc + b.totalSaved, 0),
+    [savingsBuckets]
   );
 
   const login = useCallback((username: string) => {
@@ -122,7 +275,7 @@ export function useAmbarStore() {
       ...prev,
       session: {
         isAuthenticated: true,
-        name: clean || 'Camila Vega',
+        name: clean || 'Usuario',
       },
     }));
   }, []);
@@ -177,6 +330,7 @@ export function useAmbarStore() {
       category: string;
       note: string;
       dateGroup: string;
+      isoDate?: string;
       recurring: boolean;
     }) => {
       if (input.amount <= 0) return;
@@ -191,11 +345,13 @@ export function useAmbarStore() {
       );
       const icon =
         matchedCat?.icon || getCategoryIcon(input.category, input.type);
+      const isoDate = input.isoDate || getOffsetISODate(0);
 
       const newTx: Transaction = {
         id: `tx-${Date.now()}`,
         period: state.period,
-        dateGroup: input.dateGroup,
+        isoDate,
+        dateGroup: input.dateGroup || formatDateGroupLabel(isoDate),
         time,
         type: input.type,
         category: input.category,
@@ -236,49 +392,100 @@ export function useAmbarStore() {
 
         return {
           ...prev,
-          transactions: [newTx, ...prev.transactions],
+          transactions: [newTx, ...prev.transactions].sort(
+            compareTransactionsByDateDesc
+          ),
           goals: nextGoals,
           fixedMovements: nextFixed,
         };
       });
     },
-    [state.period]
+    [state.period, state.categories]
   );
 
   const updateMovement = useCallback(
     (
       id: string,
       patch: Partial<
-        Pick<Transaction, 'amount' | 'category' | 'note' | 'type' | 'recurring'>
+        Pick<
+          Transaction,
+          | 'amount'
+          | 'category'
+          | 'note'
+          | 'type'
+          | 'recurring'
+          | 'isoDate'
+          | 'dateGroup'
+        >
       >
     ) => {
-      setState((prev) => ({
-        ...prev,
-        transactions: prev.transactions.map((tx) => {
-          if (tx.id !== id) return tx;
-          const nextType = patch.type ?? tx.type;
-          const nextCategory = patch.category ?? tx.category;
-          const matchedCat = prev.categories.find(
-            (c) =>
-              c.type === nextType &&
-              c.name.toLowerCase() === nextCategory.toLowerCase()
-          );
-          return {
-            ...tx,
-            ...patch,
-            icon: matchedCat?.icon || getCategoryIcon(nextCategory, nextType),
-          };
-        }),
-      }));
+      setState((prev) => {
+        const oldTx = prev.transactions.find((t) => t.id === id);
+        if (!oldTx) return prev;
+        const nextType = patch.type ?? oldTx.type;
+        const nextCategory = patch.category ?? oldTx.category;
+        const nextAmount = patch.amount ?? oldTx.amount;
+
+        let nextGoals = prev.goals;
+        if (oldTx.type === 'ahorro' || nextType === 'ahorro') {
+          const oldKey = normalizeSavingsKey(oldTx.category);
+          const newKey = normalizeSavingsKey(nextCategory);
+          nextGoals = prev.goals.map((g) => {
+            const gKey = normalizeSavingsKey(g.name);
+            let saved = g.saved;
+            if (oldTx.type === 'ahorro' && gKey === oldKey) {
+              saved = Math.max(0, saved - oldTx.amount);
+            }
+            if (nextType === 'ahorro' && gKey === newKey) {
+              saved = saved + nextAmount;
+            }
+            return saved !== g.saved ? { ...g, saved } : g;
+          });
+        }
+
+        return {
+          ...prev,
+          goals: nextGoals,
+          transactions: prev.transactions
+            .map((tx) => {
+              if (tx.id !== id) return tx;
+              const matchedCat = prev.categories.find(
+                (c) =>
+                  c.type === nextType &&
+                  c.name.toLowerCase() === nextCategory.toLowerCase()
+              );
+              return {
+                ...tx,
+                ...patch,
+                icon:
+                  matchedCat?.icon || getCategoryIcon(nextCategory, nextType),
+              };
+            })
+            .sort(compareTransactionsByDateDesc),
+        };
+      });
     },
     []
   );
 
   const deleteMovement = useCallback((id: string) => {
-    setState((prev) => ({
-      ...prev,
-      transactions: prev.transactions.filter((tx) => tx.id !== id),
-    }));
+    setState((prev) => {
+      const target = prev.transactions.find((tx) => tx.id === id);
+      let nextGoals = prev.goals;
+      if (target && target.type === 'ahorro') {
+        const targetKey = normalizeSavingsKey(target.category);
+        nextGoals = prev.goals.map((g) =>
+          normalizeSavingsKey(g.name) === targetKey
+            ? { ...g, saved: Math.max(0, g.saved - target.amount) }
+            : g
+        );
+      }
+      return {
+        ...prev,
+        goals: nextGoals,
+        transactions: prev.transactions.filter((tx) => tx.id !== id),
+      };
+    });
   }, []);
 
   const contributeGoal = useCallback(
@@ -289,13 +496,16 @@ export function useAmbarStore() {
         now.getMinutes()
       ).padStart(2, '0')}`;
 
+      const todayIso = getOffsetISODate(0);
+
       setState((prev) => {
         const goal = prev.goals.find((g) => g.id === goalId);
         if (!goal) return prev;
         const newTx: Transaction = {
           id: `tx-${Date.now()}`,
           period: prev.period,
-          dateGroup: 'Hoy · 15 dic',
+          isoDate: todayIso,
+          dateGroup: formatDateGroupLabel(todayIso),
           time,
           type: 'ahorro',
           category: goal.name,
@@ -309,7 +519,9 @@ export function useAmbarStore() {
           goals: prev.goals.map((g) =>
             g.id === goalId ? { ...g, saved: g.saved + amount } : g
           ),
-          transactions: [newTx, ...prev.transactions],
+          transactions: [newTx, ...prev.transactions].sort(
+            compareTransactionsByDateDesc
+          ),
         };
       });
     },
@@ -318,10 +530,67 @@ export function useAmbarStore() {
 
   const addGoal = useCallback(
     (input: Omit<SavingsGoal, 'id'>) => {
-      setState((prev) => ({
-        ...prev,
-        goals: [...prev.goals, { ...input, id: `goal-${Date.now()}` }],
-      }));
+      setState((prev) => {
+        const key = normalizeSavingsKey(input.name);
+        const txSaved = prev.transactions
+          .filter(
+            (tx) =>
+              tx.type === 'ahorro' &&
+              normalizeSavingsKey(tx.category) === key
+          )
+          .reduce((acc, tx) => acc + tx.amount, 0);
+        return {
+          ...prev,
+          goals: [
+            ...prev.goals,
+            {
+              ...input,
+              saved: Math.max(input.saved, txSaved),
+              id: `goal-${Date.now()}`,
+            },
+          ],
+        };
+      });
+    },
+    []
+  );
+
+  const setGoalTargetForCategory = useCallback(
+    (name: string, target: number, icon?: string) => {
+      if (target <= 0 || !name.trim()) return;
+      setState((prev) => {
+        const key = normalizeSavingsKey(name);
+        const existing = prev.goals.find(
+          (g) => normalizeSavingsKey(g.name) === key
+        );
+        if (existing) {
+          return {
+            ...prev,
+            goals: prev.goals.map((g) =>
+              g.id === existing.id ? { ...g, target } : g
+            ),
+          };
+        }
+        const txSaved = prev.transactions
+          .filter(
+            (tx) =>
+              tx.type === 'ahorro' &&
+              normalizeSavingsKey(tx.category) === key
+          )
+          .reduce((acc, tx) => acc + tx.amount, 0);
+        const newGoal: SavingsGoal = {
+          id: `goal-${Date.now()}`,
+          name: name.trim(),
+          saved: txSaved,
+          target,
+          icon: icon || getCategoryIcon(name, 'ahorro'),
+          tone: prev.goals.length % 2 === 0 ? 'saving' : 'butter',
+        };
+        return {
+          ...prev,
+          goals: [...prev.goals, newGoal],
+        };
+      });
     },
     []
   );
@@ -485,6 +754,8 @@ export function useAmbarStore() {
       now.getMinutes()
     ).padStart(2, '0')}`;
 
+    const todayIso = getOffsetISODate(0);
+
     setState((prev) => {
       const bill = prev.dueBills.find((b) => b.id === billId);
       if (!bill || bill.paidPeriods.includes(prev.period)) return prev;
@@ -492,7 +763,8 @@ export function useAmbarStore() {
       const newTx: Transaction = {
         id: `tx-${Date.now()}`,
         period: prev.period,
-        dateGroup: 'Hoy · 15 dic',
+        isoDate: todayIso,
+        dateGroup: formatDateGroupLabel(todayIso),
         time,
         type: 'gasto',
         category: bill.category,
@@ -509,7 +781,9 @@ export function useAmbarStore() {
             ? { ...b, paidPeriods: [...b.paidPeriods, prev.period] }
             : b
         ),
-        transactions: [newTx, ...prev.transactions],
+        transactions: [newTx, ...prev.transactions].sort(
+          compareTransactionsByDateDesc
+        ),
       };
     });
   }, []);
@@ -569,11 +843,23 @@ export function useAmbarStore() {
     }
   }, []);
 
+  const clearAllData = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      transactions: [],
+      goals: [],
+      budgets: [],
+      fixedMovements: [],
+      dueBills: [],
+    }));
+  }, []);
+
   return {
     state,
     periodTransactions,
     summary,
     budgetUsage,
+    savingsBuckets,
     totalGoalsSaved,
     login,
     logout,
@@ -587,6 +873,7 @@ export function useAmbarStore() {
     deleteMovement,
     contributeGoal,
     addGoal,
+    setGoalTargetForCategory,
     addBudget,
     addFixed,
     toggleFixed,
@@ -595,6 +882,7 @@ export function useAmbarStore() {
     addCategory,
     updateCategory,
     deleteCategory,
+    clearAllData,
     exportBackupJSON,
     exportTransactionsCSV,
     restoreBackupJSON,

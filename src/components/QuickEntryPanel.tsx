@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BudgetLimit,
   CategoryItem,
@@ -9,8 +9,10 @@ import {
 import {
   BS_PREFIX,
   formatCurrency,
+  formatDateGroupLabel,
   formatNumberVE,
   formatUSD,
+  getOffsetISODate,
   parseFormattedAmount,
 } from '../utils/format';
 import { AmbarLogo } from './AmbarLogo';
@@ -41,11 +43,10 @@ interface QuickEntryPanelProps {
     category: string;
     note: string;
     dateGroup: string;
+    isoDate?: string;
     recurring: boolean;
   }) => void;
 }
-
-const DATE_OPTIONS = ['Hoy · 15 dic', 'Ayer · 14 dic', '13 dic'];
 
 const TYPE_CONFIG: Record<
   MovementType,
@@ -61,7 +62,7 @@ const TYPE_CONFIG: Record<
 > = {
   gasto: {
     label: 'Gasto',
-    eyebrow: 'Monto del gasto',
+    eyebrow: 'Ingrese el monto',
     cta: 'Guardar gasto',
     heading: 'Categoría',
     tabClass:
@@ -78,7 +79,7 @@ const TYPE_CONFIG: Record<
   },
   ingreso: {
     label: 'Ingreso',
-    eyebrow: 'Monto del ingreso',
+    eyebrow: 'Ingrese el monto',
     cta: 'Registrar ingreso',
     heading: 'Origen',
     tabClass:
@@ -94,7 +95,7 @@ const TYPE_CONFIG: Record<
   },
   ahorro: {
     label: 'Ahorro',
-    eyebrow: 'Monto para ahorrar',
+    eyebrow: 'Ingrese el monto',
     cta: 'Sumar al ahorro',
     heading: 'Alcancía o meta',
     tabClass:
@@ -131,11 +132,53 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({
   const [amountStr, setAmountStr] = useState<string>('0');
   const [note, setNote] = useState<string>('');
   const [recurring, setRecurring] = useState<boolean>(false);
-  const [dateIdx, setDateIdx] = useState<number>(0);
-  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [selectedDate, setSelectedDate] = useState<string>(() =>
+    getOffsetISODate(0)
+  );
+  const [isDateModalOpen, setIsDateModalOpen] = useState<boolean>(false);
+  const [toast, setToast] = useState<{
+    msg: string;
+    tone: 'success' | 'error';
+  } | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
   const [isEditingCats, setIsEditingCats] = useState<boolean>(false);
   const [catModalOpen, setCatModalOpen] = useState<boolean>(false);
   const [editingCat, setEditingCat] = useState<CategoryItem | null>(null);
+
+  const showToast = (
+    msg: string,
+    tone: 'success' | 'error' = 'success',
+    duration = 2400
+  ) => {
+    if (toastTimerRef.current) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    setToast({ msg, tone });
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, duration);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  const dateGroupLabel = useMemo(
+    () => formatDateGroupLabel(selectedDate),
+    [selectedDate]
+  );
+  const dateChipLabel = useMemo(
+    () =>
+      dateGroupLabel
+        .replace('Hoy · ', 'Hoy, ')
+        .replace('Ayer · ', 'Ayer, '),
+    [dateGroupLabel]
+  );
 
   const cfg = TYPE_CONFIG[type];
   const customForType = useMemo(
@@ -172,30 +215,27 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({
       if (category === editingCat.name) {
         setCategory(data.name);
       }
-      setToastMsg(`Categoría "${data.name}" actualizada`);
+      showToast(`Categoría "${data.name}" actualizada`, 'success', 2200);
     } else if (onAddCategory) {
       const duplicate = customForType.some(
         (c) => c.name.toLowerCase() === data.name.toLowerCase()
       );
       if (duplicate) {
-        setToastMsg('Ya existe una categoría con ese nombre');
-        window.setTimeout(() => setToastMsg(null), 2200);
+        showToast('Ya existe una categoría con ese nombre', 'error', 2200);
         return;
       }
       onAddCategory({ name: data.name, icon: data.icon, type });
       setCategory(data.name);
-      setToastMsg(`Categoría "${data.name}" agregada`);
+      showToast(`Categoría "${data.name}" agregada`, 'success', 2200);
     }
     setCatModalOpen(false);
-    window.setTimeout(() => setToastMsg(null), 2200);
   };
 
   const handleDeleteCategoryModal = (id: string) => {
     if (!onDeleteCategory) return;
     onDeleteCategory(id);
     setCatModalOpen(false);
-    setToastMsg('Categoría eliminada');
-    window.setTimeout(() => setToastMsg(null), 2200);
+    showToast('Categoría eliminada', 'success', 2200);
   };
 
   useEffect(() => {
@@ -258,18 +298,8 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({
   };
 
   const contextHint = useMemo(() => {
-    if (type === 'gasto') {
-      const budget = budgets.find(
-        (b) => b.category.toLowerCase() === category.toLowerCase()
-      );
-      if (budget) {
-        const remaining = Math.max(0, budget.limit - budget.spent);
-        return `Quedan ${formatCurrency(remaining, currency, hideAmounts)} disponibles en ${budget.category}`;
-      }
-      return `Presupuesto mensual activo en ${category}`;
-    }
-    if (type === 'ingreso') {
-      return `Se sumará a tu balance de ${category}`;
+    if (type === 'gasto' || type === 'ingreso') {
+      return null;
     }
     const matchingGoal = goals.find(
       (g) =>
@@ -281,14 +311,13 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({
     if (matchingGoal) {
       return `Llevas ${formatCurrency(matchingGoal.saved, currency, hideAmounts)} de ${formatCurrency(matchingGoal.target, currency, hideAmounts)}`;
     }
-    return `Meta activa: ${category}`;
-  }, [type, category, budgets, goals, currency, hideAmounts]);
+    return null;
+  }, [type, category, goals, currency, hideAmounts]);
 
   const handleSave = () => {
     const amount = parseFormattedAmount(amountStr);
     if (amount <= 0) {
-      setToastMsg('Ingresa un monto mayor a 0');
-      window.setTimeout(() => setToastMsg(null), 2200);
+      showToast('Ingresa un monto mayor a 0', 'error', 2400);
       return;
     }
 
@@ -297,7 +326,8 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({
       amount,
       category,
       note,
-      dateGroup: DATE_OPTIONS[dateIdx],
+      dateGroup: dateGroupLabel,
+      isoDate: selectedDate,
       recurring,
     });
 
@@ -307,13 +337,112 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({
         : type === 'ingreso'
           ? 'Ingreso'
           : 'Ahorro';
-    setToastMsg(
-      `${actionWord}: ${formatCurrency(amount, currency)} en ${category}`
+    showToast(
+      `${actionWord}: ${formatCurrency(amount, currency)} en ${category}`,
+      'success',
+      2500
     );
     setAmountStr('0');
     setNote('');
-    window.setTimeout(() => setToastMsg(null), 2500);
   };
+
+  const renderToastBanner = () =>
+    toast ? (
+      <div
+        role={toast.tone === 'error' ? 'alert' : 'status'}
+        className={`flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-sm rounded-full font-label text-label-sm text-center ${
+          toast.tone === 'error'
+            ? 'bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container border border-light-error/25 dark:border-dark-error/25'
+            : 'bg-income-bg dark:bg-dark-income-bg text-income-fg dark:text-dark-income-fg'
+        }`}
+      >
+        <MaterialIcon
+          name={toast.tone === 'error' ? 'error' : 'check_circle'}
+          size={16}
+        />
+        <span>{toast.msg}</span>
+      </div>
+    ) : null;
+
+  const renderDatePickerModal = () =>
+    isDateModalOpen ? (
+      <div
+        className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-sm p-4"
+        onClick={() => setIsDateModalOpen(false)}
+      >
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="w-full max-w-xs rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-lg flex flex-col gap-gutter-md"
+        >
+          <div className="flex items-center justify-between">
+            <h3 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
+              Elegir fecha
+            </h3>
+            <button
+              type="button"
+              onClick={() => setIsDateModalOpen(false)}
+              aria-label="Cerrar"
+              className="w-8 h-8 shrink-0 rounded-full inline-flex items-center justify-center bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant cursor-pointer"
+            >
+              <MaterialIcon name="close" size={17} />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-gutter-xs">
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedDate(getOffsetISODate(0));
+                setIsDateModalOpen(false);
+              }}
+              className={`min-h-[40px] rounded-full font-label text-label-sm cursor-pointer ${
+                selectedDate === getOffsetISODate(0)
+                  ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
+                  : 'bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface'
+              }`}
+            >
+              Hoy
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedDate(getOffsetISODate(-1));
+                setIsDateModalOpen(false);
+              }}
+              className={`min-h-[40px] rounded-full font-label text-label-sm cursor-pointer ${
+                selectedDate === getOffsetISODate(-1)
+                  ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
+                  : 'bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface'
+              }`}
+            >
+              Ayer
+            </button>
+          </div>
+
+          <label className="flex flex-col gap-gutter-xs">
+            <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Otra fecha
+            </span>
+            <input
+              type="date"
+              value={selectedDate}
+              onChange={(e) => {
+                if (e.target.value) setSelectedDate(e.target.value);
+              }}
+              className="w-full px-gutter-md py-gutter-sm rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface"
+            />
+          </label>
+
+          <button
+            type="button"
+            onClick={() => setIsDateModalOpen(false)}
+            className="w-full min-h-[44px] rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg cursor-pointer"
+          >
+            Listo
+          </button>
+        </div>
+      </div>
+    ) : null;
 
   if (variant === 'compact') {
     return (
@@ -324,12 +453,12 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({
           </h2>
           <button
             type="button"
-            onClick={() => setDateIdx((i) => (i + 1) % DATE_OPTIONS.length)}
-            className="px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container dark:bg-dark-surface-container font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            onClick={() => setIsDateModalOpen(true)}
+            aria-label="Seleccionar fecha"
+            className="inline-flex items-center gap-1 px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container dark:bg-dark-surface-container font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            {DATE_OPTIONS[dateIdx]
-              .replace('Hoy · ', 'Hoy, ')
-              .replace('Ayer · ', 'Ayer, ')}
+            <MaterialIcon name="calendar_today" size={14} />
+            <span>{dateChipLabel}</span>
           </button>
         </div>
 
@@ -491,14 +620,7 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({
           </button>
         </div>
 
-        {toastMsg && (
-          <div
-            role="status"
-            className="px-gutter-md py-gutter-xs rounded-full bg-income-bg dark:bg-dark-income-bg text-income-fg dark:text-dark-income-fg font-label text-label-sm text-center"
-          >
-            {toastMsg}
-          </div>
-        )}
+        {renderToastBanner()}
 
         <button
           type="button"
@@ -518,6 +640,8 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({
           onSave={handleSaveCategoryModal}
           onDelete={handleDeleteCategoryModal}
         />
+
+        {renderDatePickerModal()}
       </div>
     );
   }
@@ -525,34 +649,31 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({
   // Full Mobile Screen Mode (Registro_r_pido.html)
   return (
     <div className="w-full max-w-md mx-auto flex flex-col flex-1 justify-between gap-gutter-md">
-      <header className="flex items-center justify-between gap-gutter-sm">
-        <div className="flex items-center gap-gutter-sm">
+      <header className="flex items-center justify-between gap-gutter-xs sm:gap-gutter-sm">
+        <div className="flex items-center gap-gutter-xs sm:gap-gutter-sm min-w-0">
           <button
             type="button"
             onClick={onNavigateResumen}
             aria-label="Ir al resumen del mes"
-            className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface transition-colors hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high cursor-pointer"
+            className="inline-flex shrink-0 items-center justify-center w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface transition-colors hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high cursor-pointer"
           >
             <MaterialIcon name="bar_chart" size={20} />
           </button>
           <AmbarLogo className="w-7 h-7" />
-          <span className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
+          <span className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface truncate">
             Ambar
           </span>
         </div>
 
-        <div className="flex items-center gap-gutter-xs">
+        <div className="flex items-center gap-gutter-xs shrink-0">
           <button
             type="button"
-            onClick={() => setDateIdx((i) => (i + 1) % DATE_OPTIONS.length)}
-            className="inline-flex items-center gap-gutter-xs min-h-[40px] px-gutter-md py-gutter-sm rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm transition-colors hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high whitespace-nowrap cursor-pointer"
+            onClick={() => setIsDateModalOpen(true)}
+            aria-label="Seleccionar fecha"
+            className="inline-flex shrink-0 items-center gap-1 min-h-[40px] px-2.5 sm:px-gutter-md py-gutter-xs rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm transition-colors hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high whitespace-nowrap cursor-pointer"
           >
             <MaterialIcon name="calendar_today" size={16} />
-            <span>
-              {DATE_OPTIONS[dateIdx]
-                .replace('Hoy · ', 'Hoy, ')
-                .replace('Ayer · ', 'Ayer, ')}
-            </span>
+            <span>{dateChipLabel}</span>
           </button>
 
           {onToggleDarkMode && (
@@ -565,7 +686,7 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({
                   ? 'Cambiar a modo claro'
                   : 'Cambiar a modo oscuro cálido'
               }
-              className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface transition-colors hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high cursor-pointer"
+              className="inline-flex shrink-0 items-center justify-center w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface transition-colors hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high cursor-pointer"
             >
               <MaterialIcon
                 name={darkMode ? 'light_mode' : 'bedtime'}
@@ -592,7 +713,7 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({
                 type="button"
                 aria-selected={active}
                 onClick={() => handleSelectType(t)}
-                className={`py-gutter-sm px-gutter-md rounded-full font-label text-label-lg transition-colors duration-state-change whitespace-nowrap cursor-pointer ${
+                className={`py-gutter-sm px-gutter-sm sm:px-gutter-md rounded-full font-label text-label-lg transition-colors duration-state-change whitespace-nowrap cursor-pointer ${
                   active
                     ? TYPE_CONFIG[t].tabClass
                     : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
@@ -630,9 +751,11 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({
             ≈ {formatUSD(parsedAmount, bcvRate)} (BCV)
           </span>
 
-          <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant text-center pt-gutter-xs tabular-nums">
-            {contextHint}
-          </p>
+          {contextHint && (
+            <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant text-center pt-gutter-xs tabular-nums">
+              {contextHint}
+            </p>
+          )}
         </section>
 
         {/* Category / Goal Chips */}
@@ -770,15 +893,7 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({
 
       {/* Bottom CTA */}
       <footer className="flex flex-col gap-gutter-sm pt-gutter-sm">
-        {toastMsg && (
-          <div
-            role="status"
-            className="flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-sm rounded-full bg-income-bg dark:bg-dark-income-bg text-income-fg dark:text-dark-income-fg font-label text-label-sm"
-          >
-            <MaterialIcon name="check_circle" size={16} />
-            <span>{toastMsg}</span>
-          </div>
-        )}
+        {renderToastBanner()}
 
         <button
           type="button"
@@ -799,6 +914,8 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({
         onSave={handleSaveCategoryModal}
         onDelete={handleDeleteCategoryModal}
       />
+
+      {renderDatePickerModal()}
     </div>
   );
 };

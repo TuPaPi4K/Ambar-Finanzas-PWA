@@ -8,13 +8,17 @@ import {
 } from '../types/ambar';
 import {
   BS_PREFIX,
+  compareTransactionsByDateDesc,
   formatCurrency,
+  formatDateGroupLabel,
   formatNumberVE,
   formatSignedMovement,
   formatUSD,
+  inferTransactionISODate,
   parseFormattedAmount,
 } from '../utils/format';
 import { MaterialIcon } from './MaterialIcon';
+import { PeriodSelectorButton } from './PeriodSelectorButton';
 
 interface HistoryViewProps {
   period: PeriodId;
@@ -30,13 +34,22 @@ interface HistoryViewProps {
     saving: number;
   };
   initialSelectedId?: string | null;
-  onCyclePeriod: () => void;
+  onSelectPeriod: (period: PeriodId) => void;
   onToggleDarkMode: () => void;
   onNavigateRegistro: () => void;
   onUpdateMovement: (
     id: string,
     patch: Partial<
-      Pick<Transaction, 'amount' | 'category' | 'note' | 'type' | 'recurring'>
+      Pick<
+        Transaction,
+        | 'amount'
+        | 'category'
+        | 'note'
+        | 'type'
+        | 'recurring'
+        | 'isoDate'
+        | 'dateGroup'
+      >
     >
   ) => void;
   onDeleteMovement: (id: string) => void;
@@ -52,7 +65,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   transactions,
   summary,
   initialSelectedId,
-  onCyclePeriod,
+  onSelectPeriod,
   onToggleDarkMode,
   onNavigateRegistro,
   onUpdateMovement,
@@ -69,8 +82,17 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   const [editAmountStr, setEditAmountStr] = useState('0');
   const [editCat, setEditCat] = useState('');
   const [editNote, setEditNote] = useState('');
+  const [editDate, setEditDate] = useState('');
   const [editRecurring, setEditRecurring] = useState(false);
-  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [toast, setToast] = useState<{
+    msg: string;
+    tone: 'success' | 'error';
+  } | null>(null);
+
+  const showToast = (msg: string, tone: 'success' | 'error' = 'success') => {
+    setToast({ msg, tone });
+    window.setTimeout(() => setToast(null), 2200);
+  };
 
   useEffect(() => {
     if (initialSelectedId) {
@@ -92,15 +114,17 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return transactions.filter((tx) => {
-      const matchType = filterType === 'todos' || tx.type === filterType;
-      const matchCat = filterCat === 'Todas' || tx.category === filterCat;
-      const matchQ =
-        !q ||
-        tx.category.toLowerCase().includes(q) ||
-        tx.note.toLowerCase().includes(q);
-      return matchType && matchCat && matchQ;
-    });
+    return transactions
+      .filter((tx) => {
+        const matchType = filterType === 'todos' || tx.type === filterType;
+        const matchCat = filterCat === 'Todas' || tx.category === filterCat;
+        const matchQ =
+          !q ||
+          tx.category.toLowerCase().includes(q) ||
+          tx.note.toLowerCase().includes(q);
+        return matchType && matchCat && matchQ;
+      })
+      .sort(compareTransactionsByDateDesc);
   }, [transactions, filterType, filterCat, search]);
 
   const selectedTx = useMemo(() => {
@@ -120,17 +144,21 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
       );
       setEditCat(selectedTx.category);
       setEditNote(selectedTx.note);
+      const inferred = inferTransactionISODate(selectedTx);
+      setEditDate(inferred !== '0000-00-00' ? inferred : '');
       setEditRecurring(selectedTx.recurring);
     }
   }, [selectedTx]);
 
   const grouped = useMemo(() => {
-    const map: Record<string, Transaction[]> = {};
+    const map = new Map<string, Transaction[]>();
     for (const tx of filtered) {
-      if (!map[tx.dateGroup]) map[tx.dateGroup] = [];
-      map[tx.dateGroup].push(tx);
+      const label = tx.isoDate ? formatDateGroupLabel(tx.isoDate) : tx.dateGroup;
+      const list = map.get(label);
+      if (list) list.push(tx);
+      else map.set(label, [tx]);
     }
-    return Object.entries(map);
+    return Array.from(map.entries());
   }, [filtered]);
 
   const badgeStyle = (type: MovementType) => {
@@ -153,19 +181,31 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
     return 'Gasto';
   };
 
-  const handleSaveEdit = () => {
-    if (!selectedTx) return;
+  const handleSaveEdit = (): boolean => {
+    if (!selectedTx) return false;
     const parsedAmount = parseFormattedAmount(editAmountStr);
-    if (parsedAmount <= 0) return;
+    if (parsedAmount <= 0) {
+      showToast('Ingresa un monto mayor a 0', 'error');
+      return false;
+    }
+
+    const nextIso = /^\d{4}-\d{2}-\d{2}$/.test(editDate)
+      ? editDate
+      : selectedTx.isoDate;
+    const nextGroup = nextIso
+      ? formatDateGroupLabel(nextIso)
+      : selectedTx.dateGroup;
 
     onUpdateMovement(selectedTx.id, {
       amount: parsedAmount,
       category: editCat.trim() || selectedTx.category,
       note: editNote.trim() || selectedTx.note,
+      isoDate: nextIso,
+      dateGroup: nextGroup,
       recurring: editRecurring,
     });
-    setToastMsg('Cambios guardados');
-    window.setTimeout(() => setToastMsg(null), 2000);
+    showToast('Cambios guardados', 'success');
+    return true;
   };
 
   const handleDelete = () => {
@@ -173,8 +213,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
     onDeleteMovement(selectedTx.id);
     setSelectedId(null);
     setMobileModalOpen(false);
-    setToastMsg('Movimiento eliminado');
-    window.setTimeout(() => setToastMsg(null), 2000);
+    showToast('Movimiento eliminado', 'success');
   };
 
   const clearFilters = () => {
@@ -187,30 +226,26 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
     <>
       {/* MOBILE VIEW (< lg) */}
       <div className="lg:hidden w-full max-w-md mx-auto flex flex-col gap-gutter-md">
-        <header className="flex items-center justify-between gap-gutter-sm">
-          <div className="flex items-center gap-gutter-sm">
+        <header className="flex items-center justify-between gap-gutter-xs sm:gap-gutter-sm">
+          <div className="flex items-center gap-gutter-xs sm:gap-gutter-sm min-w-0">
             <button
               type="button"
               onClick={onNavigateRegistro}
               aria-label="Nuevo registro rápido"
-              className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface transition-colors hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high cursor-pointer"
+              className="inline-flex shrink-0 items-center justify-center w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface transition-colors hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high cursor-pointer"
             >
               <MaterialIcon name="add" size={20} />
             </button>
-            <h1 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
+            <h1 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface truncate">
               Movimientos
             </h1>
           </div>
 
-          <div className="flex items-center gap-gutter-xs">
-            <button
-              type="button"
-              onClick={onCyclePeriod}
-              className="inline-flex items-center gap-gutter-xs min-h-[40px] px-gutter-md py-gutter-sm rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm transition-colors hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high whitespace-nowrap cursor-pointer"
-            >
-              <MaterialIcon name="calendar_month" size={16} />
-              <span>{period}</span>
-            </button>
+          <div className="flex items-center gap-gutter-xs shrink-0">
+            <PeriodSelectorButton
+              period={period}
+              onSelectPeriod={onSelectPeriod}
+            />
 
             <button
               type="button"
@@ -221,7 +256,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                   ? 'Cambiar a modo claro'
                   : 'Cambiar a modo oscuro cálido'
               }
-              className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface transition-colors hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high cursor-pointer"
+              className="inline-flex shrink-0 items-center justify-center w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface transition-colors hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high cursor-pointer"
             >
               <MaterialIcon
                 name={darkMode ? 'light_mode' : 'bedtime'}
@@ -234,22 +269,22 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         {/* Compact Monthly Strip */}
         <section
           aria-label="Resumen del período"
-          className="grid grid-cols-3 gap-gutter-sm"
+          className="grid grid-cols-3 gap-gutter-xs sm:gap-gutter-sm"
         >
-          <div className="rounded-lg bg-income-bg dark:bg-dark-income-bg text-income-fg dark:text-dark-income-fg px-gutter-md py-gutter-sm flex flex-col gap-gutter-xs">
-            <span className="font-label text-label-sm">Ingresos</span>
+          <div className="min-w-0 rounded-lg bg-income-bg dark:bg-dark-income-bg text-income-fg dark:text-dark-income-fg px-gutter-sm sm:px-gutter-md py-gutter-sm flex flex-col gap-gutter-xs">
+            <span className="font-label text-label-sm truncate">Ingresos</span>
             <span className="font-mono text-mono-md font-semibold tabular-nums truncate">
               {formatCurrency(summary.income, currency, hideAmounts)}
             </span>
           </div>
-          <div className="rounded-lg bg-expense-bg dark:bg-dark-expense-bg text-expense-fg dark:text-dark-expense-fg px-gutter-md py-gutter-sm flex flex-col gap-gutter-xs">
-            <span className="font-label text-label-sm">Gastos</span>
+          <div className="min-w-0 rounded-lg bg-expense-bg dark:bg-dark-expense-bg text-expense-fg dark:text-dark-expense-fg px-gutter-sm sm:px-gutter-md py-gutter-sm flex flex-col gap-gutter-xs">
+            <span className="font-label text-label-sm truncate">Gastos</span>
             <span className="font-mono text-mono-md font-semibold tabular-nums truncate">
               {formatCurrency(summary.expense, currency, hideAmounts)}
             </span>
           </div>
-          <div className="rounded-lg bg-saving-bg dark:bg-dark-saving-bg text-saving-fg dark:text-dark-saving-fg px-gutter-md py-gutter-sm flex flex-col gap-gutter-xs">
-            <span className="font-label text-label-sm">Ahorro</span>
+          <div className="min-w-0 rounded-lg bg-saving-bg dark:bg-dark-saving-bg text-saving-fg dark:text-dark-saving-fg px-gutter-sm sm:px-gutter-md py-gutter-sm flex flex-col gap-gutter-xs">
+            <span className="font-label text-label-sm truncate">Ahorro</span>
             <span className="font-mono text-mono-md font-semibold tabular-nums truncate">
               {formatCurrency(summary.saving, currency, hideAmounts)}
             </span>
@@ -500,12 +535,32 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
               />
             </label>
 
-            {toastMsg && (
+            <label className="flex flex-col gap-gutter-xs">
+              <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Fecha
+              </span>
+              <input
+                type="date"
+                value={editDate}
+                onChange={(e) => setEditDate(e.target.value)}
+                className="w-full px-gutter-md py-gutter-sm rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface"
+              />
+            </label>
+
+            {toast && (
               <div
-                role="status"
-                className="px-gutter-md py-gutter-xs rounded-full bg-income-bg dark:bg-dark-income-bg text-income-fg dark:text-dark-income-fg font-label text-label-sm text-center"
+                role={toast.tone === 'error' ? 'alert' : 'status'}
+                className={`flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full font-label text-label-sm text-center ${
+                  toast.tone === 'error'
+                    ? 'bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container border border-light-error/25 dark:border-dark-error/25'
+                    : 'bg-income-bg dark:bg-dark-income-bg text-income-fg dark:text-dark-income-fg'
+                }`}
               >
-                {toastMsg}
+                <MaterialIcon
+                  name={toast.tone === 'error' ? 'error' : 'check_circle'}
+                  size={16}
+                />
+                <span>{toast.msg}</span>
               </div>
             )}
 
@@ -513,8 +568,9 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  handleSaveEdit();
-                  window.setTimeout(() => setMobileModalOpen(false), 600);
+                  if (handleSaveEdit()) {
+                    window.setTimeout(() => setMobileModalOpen(false), 600);
+                  }
                 }}
                 className="w-full min-h-[44px] px-gutter-lg py-gutter-sm rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg cursor-pointer"
               >
@@ -659,7 +715,11 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                           )}
                         </div>
                         <span className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
-                          {tx.note} · {tx.dateGroup} · {tx.time}
+                          {tx.note} ·{' '}
+                          {tx.isoDate
+                            ? formatDateGroupLabel(tx.isoDate)
+                            : tx.dateGroup}{' '}
+                          · {tx.time}
                         </span>
                       </div>
                     </div>
@@ -760,6 +820,18 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                   />
                 </label>
 
+                <label className="flex flex-col gap-gutter-xs">
+                  <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Fecha
+                  </span>
+                  <input
+                    type="date"
+                    value={editDate}
+                    onChange={(e) => setEditDate(e.target.value)}
+                    className="w-full px-gutter-md py-gutter-sm rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface focus:border-light-primary focus:ring-1 focus:ring-light-primary focus:outline-none"
+                  />
+                </label>
+
                 <div className="flex items-center justify-between px-gutter-xs py-gutter-xs">
                   <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                     Movimiento fijo mensual
@@ -785,12 +857,20 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                   </button>
                 </div>
 
-                {toastMsg && (
+                {toast && (
                   <div
-                    role="status"
-                    className="px-gutter-md py-gutter-xs rounded-full bg-income-bg dark:bg-dark-income-bg text-income-fg dark:text-dark-income-fg font-label text-label-sm text-center"
+                    role={toast.tone === 'error' ? 'alert' : 'status'}
+                    className={`flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full font-label text-label-sm text-center ${
+                      toast.tone === 'error'
+                        ? 'bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container border border-light-error/25 dark:border-dark-error/25'
+                        : 'bg-income-bg dark:bg-dark-income-bg text-income-fg dark:text-dark-income-fg'
+                    }`}
                   >
-                    {toastMsg}
+                    <MaterialIcon
+                      name={toast.tone === 'error' ? 'error' : 'check_circle'}
+                      size={16}
+                    />
+                    <span>{toast.msg}</span>
                   </div>
                 )}
 

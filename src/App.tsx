@@ -4,8 +4,10 @@ import { HistoryView } from './components/HistoryView';
 import { LoginScreen } from './components/LoginScreen';
 import { MaterialIcon } from './components/MaterialIcon';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { PeriodSelectorButton } from './components/PeriodSelectorButton';
 import { PlanningView } from './components/PlanningView';
 import { QuickEntryPanel } from './components/QuickEntryPanel';
+import { SavingsView } from './components/SavingsView';
 import { SettingsView } from './components/SettingsView';
 import { SummaryView } from './components/SummaryView';
 import { useAmbarStore } from './hooks/useAmbarStore';
@@ -15,7 +17,8 @@ import { AppView } from './types/ambar';
 const DESKTOP_NAV: { id: AppView; label: string; icon: string }[] = [
   { id: 'resumen', label: 'Resumen', icon: 'bar_chart' },
   { id: 'movimientos', label: 'Movimientos', icon: 'receipt_long' },
-  { id: 'planificacion', label: 'Planificación', icon: 'savings' },
+  { id: 'ahorros', label: 'Ahorros', icon: 'savings' },
+  { id: 'planificacion', label: 'Planificación', icon: 'flag' },
   { id: 'ajustes', label: 'Ajustes', icon: 'tune' },
 ];
 
@@ -36,8 +39,14 @@ export default function App() {
   );
   const [signingOut, setSigningOut] = useState(false);
 
-  const { state, summary, budgetUsage, periodTransactions, totalGoalsSaved } =
-    store;
+  const {
+    state,
+    summary,
+    budgetUsage,
+    savingsBuckets,
+    periodTransactions,
+    totalGoalsSaved,
+  } = store;
 
   if (!state.session.isAuthenticated) {
     return (
@@ -58,7 +67,7 @@ export default function App() {
   const activeDesktopTab: AppView =
     activeView === 'registro' ? 'resumen' : activeView;
 
-  const userInitial = (state.session.name.trim()[0] || 'C').toUpperCase();
+  const userInitial = (state.session.name.trim()[0] || 'U').toUpperCase();
 
   const handleLogout = () => {
     setSigningOut(true);
@@ -99,14 +108,13 @@ export default function App() {
                 />
               </button>
             </div>
-            <button
-              type="button"
-              onClick={store.cyclePeriod}
+            <PeriodSelectorButton
+              period={state.period}
+              onSelectPeriod={store.setPeriod}
+              align="left"
+              iconSize={15}
               className="self-start inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container-high dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-high whitespace-nowrap cursor-pointer"
-            >
-              <MaterialIcon name="calendar_month" size={15} />
-              <span>{state.period}</span>
-            </button>
+            />
           </div>
 
           {/* Sidebar Navigation */}
@@ -165,7 +173,7 @@ export default function App() {
       </aside>
 
       {/* Main Workspace Area */}
-      <main className="flex-1 px-page-margin pt-gutter-md pb-24 lg:p-gutter-xl overflow-y-auto flex flex-col">
+      <main className="flex-1 min-w-0 px-4 sm:px-page-margin pt-gutter-md pb-24 lg:p-gutter-xl overflow-y-auto overflow-x-hidden flex flex-col">
         <div className="w-full max-w-6xl mx-auto flex flex-col flex-1 gap-gutter-lg">
           {activeView === 'resumen' && (
             <SummaryView
@@ -182,10 +190,11 @@ export default function App() {
               categories={state.categories}
               budgets={budgetUsage}
               goals={state.goals}
+              savingsBuckets={savingsBuckets}
               totalGoalsSaved={totalGoalsSaved}
               dueBills={state.dueBills}
               recentTransactions={periodTransactions}
-              onCyclePeriod={store.cyclePeriod}
+              onSelectPeriod={store.setPeriod}
               onToggleDarkMode={store.toggleDarkMode}
               onSaveMovement={store.addMovement}
               onAddDueBill={store.addDueBill}
@@ -194,7 +203,7 @@ export default function App() {
                 if (txId) setSelectedHistoryId(txId);
                 setActiveView('movimientos');
               }}
-              onNavigateRegistro={() => setActiveView('registro')}
+              onNavigateAhorros={() => setActiveView('ahorros')}
               onNavigatePlanificacion={() => setActiveView('planificacion')}
               onAddCategory={store.addCategory}
               onUpdateCategory={store.updateCategory}
@@ -237,10 +246,11 @@ export default function App() {
                   categories={state.categories}
                   budgets={budgetUsage}
                   goals={state.goals}
+                  savingsBuckets={savingsBuckets}
                   totalGoalsSaved={totalGoalsSaved}
                   dueBills={state.dueBills}
                   recentTransactions={periodTransactions}
-                  onCyclePeriod={store.cyclePeriod}
+                  onSelectPeriod={store.setPeriod}
                   onToggleDarkMode={store.toggleDarkMode}
                   onSaveMovement={store.addMovement}
                   onAddDueBill={store.addDueBill}
@@ -249,7 +259,7 @@ export default function App() {
                     if (txId) setSelectedHistoryId(txId);
                     setActiveView('movimientos');
                   }}
-                  onNavigateRegistro={() => setActiveView('registro')}
+                  onNavigateAhorros={() => setActiveView('ahorros')}
                   onNavigatePlanificacion={() => setActiveView('planificacion')}
                   onAddCategory={store.addCategory}
                   onUpdateCategory={store.updateCategory}
@@ -270,11 +280,34 @@ export default function App() {
               transactions={periodTransactions}
               summary={summary}
               initialSelectedId={selectedHistoryId}
-              onCyclePeriod={store.cyclePeriod}
+              onSelectPeriod={store.setPeriod}
               onToggleDarkMode={store.toggleDarkMode}
               onNavigateRegistro={() => setActiveView('registro')}
               onUpdateMovement={store.updateMovement}
               onDeleteMovement={store.deleteMovement}
+            />
+          )}
+
+          {activeView === 'ahorros' && (
+            <SavingsView
+              period={state.period}
+              currency={state.settings.currency}
+              hideAmounts={state.settings.hideAmounts}
+              darkMode={state.settings.darkMode}
+              bcvRate={bcv.rate}
+              buckets={savingsBuckets}
+              totalSaved={totalGoalsSaved}
+              categories={state.categories}
+              onSelectPeriod={store.setPeriod}
+              onToggleDarkMode={store.toggleDarkMode}
+              onNavigateResumen={() => setActiveView('resumen')}
+              onNavigateMovimientos={(txId) => {
+                if (txId) setSelectedHistoryId(txId);
+                setActiveView('movimientos');
+              }}
+              onSaveMovement={store.addMovement}
+              onSetGoalTarget={store.setGoalTargetForCategory}
+              onAddCategory={store.addCategory}
             />
           )}
 
@@ -289,9 +322,10 @@ export default function App() {
               totalGoalsSaved={totalGoalsSaved}
               budgets={budgetUsage}
               fixedMovements={state.fixedMovements}
-              onCyclePeriod={store.cyclePeriod}
+              onSelectPeriod={store.setPeriod}
               onToggleDarkMode={store.toggleDarkMode}
               onNavigateResumen={() => setActiveView('resumen')}
+              onNavigateAhorros={() => setActiveView('ahorros')}
               onContributeGoal={store.contributeGoal}
               onAddGoal={store.addGoal}
               onAddBudget={store.addBudget}
@@ -310,7 +344,7 @@ export default function App() {
               bcvLoading={bcv.loading}
               categories={state.categories}
               onRefreshBCV={bcv.refreshRate}
-              onCyclePeriod={store.cyclePeriod}
+              onSelectPeriod={store.setPeriod}
               onToggleDarkMode={store.toggleDarkMode}
               onToggleHideAmounts={store.toggleHideAmounts}
               onAddCategory={store.addCategory}
@@ -319,6 +353,7 @@ export default function App() {
               onExportJSON={store.exportBackupJSON}
               onExportCSV={() => store.exportTransactionsCSV(bcv.rate)}
               onRestoreJSON={store.restoreBackupJSON}
+              onClearData={store.clearAllData}
               onNavigateResumen={() => setActiveView('resumen')}
               onLogout={handleLogout}
             />

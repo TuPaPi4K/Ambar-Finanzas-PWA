@@ -13,7 +13,7 @@ export const MaterialIcon: React.FC<MaterialIconProps> = ({
 }) => {
   return (
     <span
-      className={`material-symbols-outlined select-none ${className}`}
+      className={`material-symbols-outlined shrink-0 select-none ${className}`}
       style={{ fontSize: `${size}px` }}
       aria-hidden="true"
     >

@@ -5,6 +5,7 @@ import { formatBCVRate } from '../utils/format';
 import { CUSTOM_LOGO_STORAGE_KEY } from './AmbarLogo';
 import { CategoryEditorModal } from './CategoryEditorModal';
 import { MaterialIcon } from './MaterialIcon';
+import { PeriodSelectorButton } from './PeriodSelectorButton';
 
 interface SettingsViewProps {
   period: PeriodId;
@@ -15,7 +16,7 @@ interface SettingsViewProps {
   bcvLoading: boolean;
   categories: CategoryItem[];
   onRefreshBCV: () => void;
-  onCyclePeriod: () => void;
+  onSelectPeriod: (period: PeriodId) => void;
   onToggleDarkMode: () => void;
   onToggleHideAmounts: () => void;
   onAddCategory: (input: {
@@ -28,6 +29,7 @@ interface SettingsViewProps {
   onExportJSON: () => void;
   onExportCSV: () => void;
   onRestoreJSON: (raw: string) => boolean;
+  onClearData: () => void;
   onNavigateResumen: () => void;
   onLogout: () => void;
 }
@@ -41,7 +43,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   bcvLoading,
   categories,
   onRefreshBCV,
-  onCyclePeriod,
+  onSelectPeriod,
   onToggleDarkMode,
   onToggleHideAmounts,
   onAddCategory,
@@ -50,11 +52,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onExportJSON,
   onExportCSV,
   onRestoreJSON,
+  onClearData,
   onNavigateResumen,
   onLogout,
 }) => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showGuideModal, setShowGuideModal] = useState(false);
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const logoInputRef = useRef<HTMLInputElement | null>(null);
@@ -265,7 +269,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               className="inline-flex items-center gap-gutter-xs min-h-[38px] px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-primary dark:hover:border-dark-primary transition-colors cursor-pointer"
             >
               <span
-                className={`w-6 h-6 rounded-full inline-flex items-center justify-center ${catBadgeStyle(cat.type)}`}
+                className={`w-6 h-6 shrink-0 rounded-full inline-flex items-center justify-center ${catBadgeStyle(cat.type)}`}
               >
                 <MaterialIcon name={cat.icon} size={14} />
               </span>
@@ -308,29 +312,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       {/* MOBILE VIEW (< lg) */}
       <div className="lg:hidden w-full max-w-md mx-auto flex flex-col flex-1 justify-between gap-gutter-md">
         <div className="flex flex-col gap-gutter-md">
-          <header className="flex items-center justify-between gap-gutter-sm">
-            <div className="flex items-center gap-gutter-sm">
+          <header className="flex items-center justify-between gap-gutter-xs sm:gap-gutter-sm">
+            <div className="flex items-center gap-gutter-xs sm:gap-gutter-sm min-w-0">
               <button
                 type="button"
                 onClick={onNavigateResumen}
                 aria-label="Volver al resumen"
-                className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface transition-colors hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high cursor-pointer"
+                className="inline-flex shrink-0 items-center justify-center w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface transition-colors hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high cursor-pointer"
               >
                 <MaterialIcon name="arrow_back" size={20} />
               </button>
-              <h1 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
+              <h1 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface truncate">
                 Ajustes
               </h1>
             </div>
 
-            <div className="flex items-center gap-gutter-sm">
-              <button
-                type="button"
-                onClick={onCyclePeriod}
-                className="px-gutter-md py-gutter-xs rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm whitespace-nowrap cursor-pointer"
-              >
-                {period}
-              </button>
+            <div className="flex items-center gap-gutter-xs sm:gap-gutter-sm shrink-0">
+              <PeriodSelectorButton
+                period={period}
+                onSelectPeriod={onSelectPeriod}
+                showIcon={false}
+              />
               <button
                 type="button"
                 onClick={onToggleDarkMode}
@@ -340,7 +342,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     ? 'Cambiar a modo claro'
                     : 'Cambiar a modo oscuro cálido'
                 }
-                className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface transition-colors hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high cursor-pointer"
+                className="inline-flex shrink-0 items-center justify-center w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface transition-colors hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high cursor-pointer"
               >
                 <MaterialIcon
                   name={darkMode ? 'light_mode' : 'bedtime'}
@@ -395,11 +397,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
             <div className="rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
               <div className="p-gutter-md flex items-center justify-between gap-gutter-sm">
-                <div className="flex items-center gap-gutter-sm">
-                  <span className="w-9 h-9 rounded-full bg-butter-bg dark:bg-dark-butter-bg text-butter-fg dark:text-dark-butter-fg inline-flex items-center justify-center">
+                <div className="flex items-center gap-gutter-sm min-w-0">
+                  <span className="w-9 h-9 shrink-0 rounded-full bg-butter-bg dark:bg-dark-butter-bg text-butter-fg dark:text-dark-butter-fg inline-flex items-center justify-center">
                     <MaterialIcon name="bedtime" size={18} />
                   </span>
-                  <div className="flex flex-col">
+                  <div className="flex flex-col min-w-0">
                     <span className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
                       Modo nocturno suave
                     </span>
@@ -431,11 +433,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
 
               <div className="p-gutter-md flex items-center justify-between gap-gutter-sm">
-                <div className="flex items-center gap-gutter-sm">
-                  <span className="w-9 h-9 rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant inline-flex items-center justify-center">
+                <div className="flex items-center gap-gutter-sm min-w-0">
+                  <span className="w-9 h-9 shrink-0 rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant inline-flex items-center justify-center">
                     <MaterialIcon name="visibility_off" size={18} />
                   </span>
-                  <div className="flex flex-col">
+                  <div className="flex flex-col min-w-0">
                     <span className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
                       Ocultar montos al abrir
                     </span>
@@ -563,11 +565,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 }}
                 className="w-full p-gutter-md flex items-center justify-between gap-gutter-sm text-left hover:bg-light-surface-container dark:hover:bg-dark-surface-container transition-colors rounded-t-lg cursor-pointer"
               >
-                <div className="flex items-center gap-gutter-sm">
-                  <span className="w-9 h-9 rounded-full bg-income-bg dark:bg-dark-income-bg text-income-fg dark:text-dark-income-fg inline-flex items-center justify-center">
+                <div className="flex items-center gap-gutter-sm min-w-0">
+                  <span className="w-9 h-9 shrink-0 rounded-full bg-income-bg dark:bg-dark-income-bg text-income-fg dark:text-dark-income-fg inline-flex items-center justify-center">
                     <MaterialIcon name="cloud_download" size={18} />
                   </span>
-                  <div className="flex flex-col">
+                  <div className="flex flex-col min-w-0">
                     <span className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
                       Exportar respaldo
                     </span>
@@ -579,7 +581,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <MaterialIcon
                   name="chevron_right"
                   size={20}
-                  className="text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                  className="shrink-0 text-light-on-surface-variant dark:text-dark-on-surface-variant"
                 />
               </button>
 
@@ -591,11 +593,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 }}
                 className="w-full p-gutter-md flex items-center justify-between gap-gutter-sm text-left hover:bg-light-surface-container dark:hover:bg-dark-surface-container transition-colors cursor-pointer"
               >
-                <div className="flex items-center gap-gutter-sm">
-                  <span className="w-9 h-9 rounded-full bg-butter-bg dark:bg-dark-butter-bg text-butter-fg dark:text-dark-butter-fg inline-flex items-center justify-center">
+                <div className="flex items-center gap-gutter-sm min-w-0">
+                  <span className="w-9 h-9 shrink-0 rounded-full bg-butter-bg dark:bg-dark-butter-bg text-butter-fg dark:text-dark-butter-fg inline-flex items-center justify-center">
                     <MaterialIcon name="table_view" size={18} />
                   </span>
-                  <div className="flex flex-col">
+                  <div className="flex flex-col min-w-0">
                     <span className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
                       Exportar tabla CSV
                     </span>
@@ -607,20 +609,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <MaterialIcon
                   name="chevron_right"
                   size={20}
-                  className="text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                  className="shrink-0 text-light-on-surface-variant dark:text-dark-on-surface-variant"
                 />
               </button>
 
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="w-full p-gutter-md flex items-center justify-between gap-gutter-sm text-left hover:bg-light-surface-container dark:hover:bg-dark-surface-container transition-colors rounded-b-lg cursor-pointer"
+                className="w-full p-gutter-md flex items-center justify-between gap-gutter-sm text-left hover:bg-light-surface-container dark:hover:bg-dark-surface-container transition-colors cursor-pointer"
               >
-                <div className="flex items-center gap-gutter-sm">
-                  <span className="w-9 h-9 rounded-full bg-expense-bg dark:bg-dark-expense-bg text-expense-fg dark:text-dark-expense-fg inline-flex items-center justify-center">
+                <div className="flex items-center gap-gutter-sm min-w-0">
+                  <span className="w-9 h-9 shrink-0 rounded-full bg-butter-bg dark:bg-dark-butter-bg text-butter-fg dark:text-dark-butter-fg inline-flex items-center justify-center">
                     <MaterialIcon name="upload_file" size={18} />
                   </span>
-                  <div className="flex flex-col">
+                  <div className="flex flex-col min-w-0">
                     <span className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
                       Restaurar copia
                     </span>
@@ -632,7 +634,32 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <MaterialIcon
                   name="chevron_right"
                   size={20}
-                  className="text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                  className="shrink-0 text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setConfirmClearOpen(true)}
+                className="w-full p-gutter-md flex items-center justify-between gap-gutter-sm text-left hover:bg-light-surface-container dark:hover:bg-dark-surface-container transition-colors rounded-b-lg cursor-pointer"
+              >
+                <div className="flex items-center gap-gutter-sm min-w-0">
+                  <span className="w-9 h-9 shrink-0 rounded-full bg-expense-bg dark:bg-dark-expense-bg text-expense-fg dark:text-dark-expense-fg inline-flex items-center justify-center">
+                    <MaterialIcon name="delete_sweep" size={18} />
+                  </span>
+                  <div className="flex flex-col min-w-0">
+                    <span className="font-title text-title-md text-expense-fg dark:text-dark-expense-fg">
+                      Limpiar datos
+                    </span>
+                    <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      Deja movimientos, metas y límites en Bs. 0
+                    </span>
+                  </div>
+                </div>
+                <MaterialIcon
+                  name="chevron_right"
+                  size={20}
+                  className="shrink-0 text-light-on-surface-variant dark:text-dark-on-surface-variant"
                 />
               </button>
             </div>
@@ -848,6 +875,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               >
                 Restaurar copia
               </button>
+              <button
+                type="button"
+                onClick={() => setConfirmClearOpen(true)}
+                className="px-gutter-md py-gutter-xs rounded-full bg-expense-bg dark:bg-dark-expense-bg text-expense-fg dark:text-dark-expense-fg font-label text-label-sm hover:opacity-90 cursor-pointer"
+              >
+                Limpiar datos
+              </button>
             </div>
           </div>
         </div>
@@ -903,6 +937,51 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             >
               Entendido
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Confirm Clear Data Modal */}
+      {confirmClearOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4"
+          onClick={() => setConfirmClearOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-lg flex flex-col gap-gutter-md"
+          >
+            <div className="flex items-center gap-gutter-sm">
+              <span className="w-10 h-10 shrink-0 rounded-full bg-expense-bg dark:bg-dark-expense-bg text-expense-fg dark:text-dark-expense-fg inline-flex items-center justify-center">
+                <MaterialIcon name="delete_sweep" size={20} />
+              </span>
+              <h3 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
+                ¿Limpiar todos los datos?
+              </h3>
+            </div>
+            <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Se eliminarán tus movimientos, alcancías, límites, fijos y vencimientos para comenzar desde Bs. 0. Tus categorías personalizadas se conservarán.
+            </p>
+            <div className="flex items-center gap-gutter-sm pt-gutter-xs">
+              <button
+                type="button"
+                onClick={() => setConfirmClearOpen(false)}
+                className="flex-1 min-h-[44px] rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface font-label text-label-lg cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onClearData();
+                  setConfirmClearOpen(false);
+                  triggerToast('Todos los datos fueron limpiados');
+                }}
+                className="flex-1 min-h-[44px] rounded-full bg-expense-bg dark:bg-dark-expense-bg text-expense-fg dark:text-dark-expense-fg font-label text-label-lg hover:opacity-90 cursor-pointer"
+              >
+                Limpiar todo
+              </button>
+            </div>
           </div>
         </div>
       )}

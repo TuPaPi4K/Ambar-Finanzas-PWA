@@ -114,6 +114,95 @@ export function getCategoryIcon(category: string, type: MovementType): string {
   return 'receipt_long';
 }
 
+export const MONTHS_SHORT = [
+  'ene',
+  'feb',
+  'mar',
+  'abr',
+  'may',
+  'jun',
+  'jul',
+  'ago',
+  'sep',
+  'oct',
+  'nov',
+  'dic',
+] as const;
+
+export function toLocalISODate(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export function getOffsetISODate(daysOffset: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + daysOffset);
+  return toLocalISODate(d);
+}
+
+export function formatDateGroupLabel(iso: string): string {
+  const [yStr, mStr, dStr] = iso.split('-');
+  const y = parseInt(yStr, 10);
+  const m = parseInt(mStr, 10);
+  const day = parseInt(dStr, 10);
+  if (!y || !m || !day) return 'Hoy';
+  const monthLabel = MONTHS_SHORT[m - 1] || '';
+  const todayIso = getOffsetISODate(0);
+  const yesterdayIso = getOffsetISODate(-1);
+  if (iso === todayIso) return `Hoy · ${day} ${monthLabel}`;
+  if (iso === yesterdayIso) return `Ayer · ${day} ${monthLabel}`;
+  return `${day} ${monthLabel}`;
+}
+
+export function inferTransactionISODate(tx: Transaction): string {
+  if (tx.isoDate && /^\d{4}-\d{2}-\d{2}$/.test(tx.isoDate)) {
+    return tx.isoDate;
+  }
+
+  const periodYearMatch = tx.period.match(/(\d{4})/);
+  const year = periodYearMatch
+    ? parseInt(periodYearMatch[1], 10)
+    : new Date().getFullYear();
+
+  const dayMonthMatch = tx.dateGroup.match(
+    /(\d{1,2})\s+(ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic)/i
+  );
+  if (dayMonthMatch) {
+    const day = String(parseInt(dayMonthMatch[1], 10)).padStart(2, '0');
+    const monthIdx = MONTHS_SHORT.indexOf(
+      dayMonthMatch[2].toLowerCase() as (typeof MONTHS_SHORT)[number]
+    );
+    if (monthIdx !== -1) {
+      const month = String(monthIdx + 1).padStart(2, '0');
+      return `${year}-${month}-${day}`;
+    }
+  }
+
+  const lower = tx.dateGroup.toLowerCase();
+  if (lower.startsWith('hoy')) return getOffsetISODate(0);
+  if (lower.startsWith('ayer')) return getOffsetISODate(-1);
+  return '0000-00-00';
+}
+
+export function compareTransactionsByDateDesc(
+  a: Transaction,
+  b: Transaction
+): number {
+  const dateA = inferTransactionISODate(a);
+  const dateB = inferTransactionISODate(b);
+  if (dateA !== dateB) {
+    return dateB.localeCompare(dateA);
+  }
+  if (a.time !== b.time) {
+    return b.time.localeCompare(a.time);
+  }
+  const tsA = parseInt(a.id.replace(/\D/g, ''), 10) || 0;
+  const tsB = parseInt(b.id.replace(/\D/g, ''), 10) || 0;
+  return tsB - tsA;
+}
+
 export function transactionsToCSV(
   transactions: Transaction[],
   bcvRate: number
@@ -132,21 +221,23 @@ export function transactionsToCSV(
   ];
   const escape = (val: string | number | boolean) =>
     `"${String(val).replace(/"/g, '""')}"`;
-  const rows = transactions.map((t) =>
-    [
-      t.id,
-      t.period,
-      t.dateGroup,
-      t.time,
-      t.type,
-      t.category,
-      t.note,
-      t.amount.toFixed(2),
-      bcvRate > 0 ? (t.amount / bcvRate).toFixed(2) : '0.00',
-      t.recurring ? 'Sí' : 'No',
-    ]
-      .map(escape)
-      .join(',')
-  );
+  const rows = [...transactions]
+    .sort(compareTransactionsByDateDesc)
+    .map((t) =>
+      [
+        t.id,
+        t.period,
+        t.isoDate || t.dateGroup,
+        t.time,
+        t.type,
+        t.category,
+        t.note,
+        t.amount.toFixed(2),
+        bcvRate > 0 ? (t.amount / bcvRate).toFixed(2) : '0.00',
+        t.recurring ? 'Sí' : 'No',
+      ]
+        .map(escape)
+        .join(',')
+    );
   return [headers.join(','), ...rows].join('\n');
 }
