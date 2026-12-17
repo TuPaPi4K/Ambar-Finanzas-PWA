@@ -2,14 +2,18 @@ import React, { useMemo, useState } from 'react';
 import {
   CategoryItem,
   CurrencyCode,
+  InputCurrency,
   MovementType,
   PeriodId,
   SavingsBucket,
+  SavingsWithdrawalMode,
+  WalletBalanceItem,
 } from '../types/ambar';
 import {
   formatCurrency,
   formatDateGroupLabel,
   formatNumberVE,
+  formatTransactionUSD,
   formatUSD,
   getOffsetISODate,
   parseFormattedAmount,
@@ -27,6 +31,7 @@ interface SavingsViewProps {
   buckets: SavingsBucket[];
   totalSaved: number;
   categories: CategoryItem[];
+  wallets?: WalletBalanceItem[];
   onSelectPeriod: (period: PeriodId) => void;
   onToggleDarkMode: () => void;
   onNavigateResumen: () => void;
@@ -39,8 +44,29 @@ interface SavingsViewProps {
     dateGroup: string;
     isoDate?: string;
     recurring: boolean;
+    originalCurrency?: InputCurrency;
+    originalAmount?: number;
+    usdAmount?: number;
+    bcvRateAtTx?: number;
+    walletId?: string;
   }) => void;
   onSetGoalTarget: (name: string, target: number, icon?: string) => void;
+  onRemoveGoalTarget: (name: string) => void;
+  onWithdrawSavings: (input: {
+    bucketKey: string;
+    bucketName: string;
+    icon: string;
+    mode: SavingsWithdrawalMode;
+    amount: number;
+    originalCurrency?: InputCurrency;
+    originalAmount?: number;
+    usdAmount?: number;
+    bcvRateAtTx?: number;
+    walletId?: string;
+    note: string;
+    isoDate?: string;
+  }) => void;
+  onDeleteWithdrawal: (id: string) => void;
   onAddCategory: (input: {
     name: string;
     icon: string;
@@ -73,12 +99,16 @@ export const SavingsView: React.FC<SavingsViewProps> = ({
   buckets,
   totalSaved,
   categories,
+  wallets = [],
   onSelectPeriod,
   onToggleDarkMode,
   onNavigateResumen,
   onNavigateMovimientos,
   onSaveMovement,
   onSetGoalTarget,
+  onRemoveGoalTarget,
+  onWithdrawSavings,
+  onDeleteWithdrawal,
   onAddCategory,
 }) => {
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
@@ -87,10 +117,26 @@ export const SavingsView: React.FC<SavingsViewProps> = ({
   const [depositBucket, setDepositBucket] = useState<SavingsBucket | null>(
     null
   );
+  const [depositCurrency, setDepositCurrency] = useState<InputCurrency>('VES');
+  const [depositWalletId, setDepositWalletId] = useState('');
   const [depositAmountStr, setDepositAmountStr] = useState('0');
   const [depositNote, setDepositNote] = useState('');
   const [depositDate, setDepositDate] = useState(() => getOffsetISODate(0));
   const [depositError, setDepositError] = useState<string | null>(null);
+
+  // Withdraw / Use Savings Modal
+  const [withdrawBucket, setWithdrawBucket] = useState<SavingsBucket | null>(
+    null
+  );
+  const [withdrawMode, setWithdrawMode] =
+    useState<SavingsWithdrawalMode>('usar');
+  const [withdrawCurrency, setWithdrawCurrency] =
+    useState<InputCurrency>('VES');
+  const [withdrawWalletId, setWithdrawWalletId] = useState('');
+  const [withdrawAmountStr, setWithdrawAmountStr] = useState('0');
+  const [withdrawNote, setWithdrawNote] = useState('');
+  const [withdrawDate, setWithdrawDate] = useState(() => getOffsetISODate(0));
+  const [withdrawError, setWithdrawError] = useState<string | null>(null);
 
   // Target Modal
   const [targetBucket, setTargetBucket] = useState<SavingsBucket | null>(null);
@@ -101,12 +147,18 @@ export const SavingsView: React.FC<SavingsViewProps> = ({
   const [catModalOpen, setCatModalOpen] = useState(false);
 
   const activeBuckets = useMemo(
-    () => buckets.filter((b) => b.totalSaved > 0 || b.target > 0),
+    () =>
+      buckets.filter(
+        (b) => b.totalSaved > 0 || b.target > 0 || b.withdrawalsCount > 0
+      ),
     [buckets]
   );
 
   const idleBuckets = useMemo(
-    () => buckets.filter((b) => b.totalSaved === 0 && b.target === 0),
+    () =>
+      buckets.filter(
+        (b) => b.totalSaved === 0 && b.target === 0 && b.withdrawalsCount === 0
+      ),
     [buckets]
   );
 
@@ -138,6 +190,8 @@ export const SavingsView: React.FC<SavingsViewProps> = ({
 
   const openDepositModal = (bucket: SavingsBucket) => {
     setDepositBucket(bucket);
+    setDepositCurrency('VES');
+    setDepositWalletId('');
     setDepositAmountStr('0');
     setDepositNote('');
     setDepositDate(getOffsetISODate(0));
@@ -147,25 +201,111 @@ export const SavingsView: React.FC<SavingsViewProps> = ({
   const handleConfirmDeposit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!depositBucket) return;
-    const amt = parseFormattedAmount(depositAmountStr);
-    if (amt <= 0) {
+    const rawAmt = parseFormattedAmount(depositAmountStr);
+    if (rawAmt <= 0) {
       setDepositError('Ingresa un monto mayor a 0');
       return;
     }
+    if (depositCurrency === 'USD' && bcvRate <= 0) {
+      setDepositError('Espera la tasa BCV para convertir a Bs.');
+      return;
+    }
     setDepositError(null);
+    const amountBs =
+      depositCurrency === 'USD'
+        ? Math.round(rawAmt * bcvRate * 100) / 100
+        : rawAmt;
+    const usdAmount =
+      depositCurrency === 'USD'
+        ? rawAmt
+        : bcvRate > 0
+          ? Math.round((rawAmt / bcvRate) * 100) / 100
+          : 0;
     const iso = /^\d{4}-\d{2}-\d{2}$/.test(depositDate)
       ? depositDate
       : getOffsetISODate(0);
     onSaveMovement({
       type: 'ahorro',
-      amount: amt,
+      amount: amountBs,
       category: depositBucket.name,
       note: depositNote.trim() || `Ahorro en ${depositBucket.name}`,
       dateGroup: formatDateGroupLabel(iso),
       isoDate: iso,
       recurring: false,
+      originalCurrency: depositCurrency,
+      originalAmount: rawAmt,
+      usdAmount,
+      bcvRateAtTx: bcvRate > 0 ? bcvRate : undefined,
+      walletId: depositWalletId || undefined,
     });
     setDepositBucket(null);
+  };
+
+  const openWithdrawModal = (bucket: SavingsBucket) => {
+    setWithdrawBucket(bucket);
+    setWithdrawMode('usar');
+    setWithdrawCurrency('VES');
+    setWithdrawWalletId('');
+    setWithdrawAmountStr('0');
+    setWithdrawNote('');
+    setWithdrawDate(getOffsetISODate(0));
+    setWithdrawError(null);
+  };
+
+  const handleConfirmWithdraw = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!withdrawBucket) return;
+    const rawAmt = parseFormattedAmount(withdrawAmountStr);
+    if (rawAmt <= 0) {
+      setWithdrawError('Ingresa un monto mayor a 0');
+      return;
+    }
+    if (withdrawCurrency === 'USD' && bcvRate <= 0) {
+      setWithdrawError('Espera la tasa BCV para convertir a Bs.');
+      return;
+    }
+    const amountBs =
+      withdrawCurrency === 'USD'
+        ? Math.round(rawAmt * bcvRate * 100) / 100
+        : rawAmt;
+
+    if (amountBs > withdrawBucket.totalSaved + 0.05) {
+      setWithdrawError(
+        `No puedes retirar más de lo acumulado (${formatCurrency(withdrawBucket.totalSaved, currency)})`
+      );
+      return;
+    }
+
+    const usdAmount =
+      withdrawCurrency === 'USD'
+        ? rawAmt
+        : bcvRate > 0
+          ? Math.round((rawAmt / bcvRate) * 100) / 100
+          : 0;
+    const iso = /^\d{4}-\d{2}-\d{2}$/.test(withdrawDate)
+      ? withdrawDate
+      : getOffsetISODate(0);
+
+    setWithdrawError(null);
+    onWithdrawSavings({
+      bucketKey: withdrawBucket.key,
+      bucketName: withdrawBucket.name,
+      icon: withdrawBucket.icon,
+      mode: withdrawMode,
+      amount: Math.min(amountBs, withdrawBucket.totalSaved),
+      originalCurrency: withdrawCurrency,
+      originalAmount: rawAmt,
+      usdAmount,
+      bcvRateAtTx: bcvRate > 0 ? bcvRate : undefined,
+      walletId: withdrawWalletId || undefined,
+      note:
+        withdrawNote.trim() ||
+        (withdrawMode === 'liberar'
+          ? `Retiro de ${withdrawBucket.name} a billetera`
+          : `Uso de ${withdrawBucket.name}`),
+      isoDate: iso,
+    });
+    setWithdrawBucket(null);
   };
 
   const openTargetModal = (bucket: SavingsBucket) => {
@@ -322,7 +462,11 @@ export const SavingsView: React.FC<SavingsViewProps> = ({
               <p className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
                 {b.movementsCount}{' '}
                 {b.movementsCount === 1 ? 'aporte' : 'aportes'}
-                {b.lastDateLabel ? ` · Último: ${b.lastDateLabel}` : ''}
+                {b.totalWithdrawn > 0
+                  ? ` · Usado: ${formatCurrency(b.totalWithdrawn, currency, hideAmounts)}`
+                  : b.lastDateLabel
+                    ? ` · Último: ${b.lastDateLabel}`
+                    : ''}
               </p>
             </div>
           </div>
@@ -383,14 +527,24 @@ export const SavingsView: React.FC<SavingsViewProps> = ({
 
           <button
             type="button"
+            disabled={b.totalSaved <= 0}
+            onClick={() => openWithdrawModal(b)}
+            className="min-h-[38px] inline-flex items-center gap-1 px-gutter-md py-gutter-xs rounded-full bg-butter-bg dark:bg-dark-butter-bg text-butter-fg dark:text-dark-butter-fg font-label text-label-sm hover:opacity-90 transition-opacity whitespace-nowrap cursor-pointer disabled:opacity-45 disabled:cursor-default"
+          >
+            <MaterialIcon name="output" size={15} />
+            <span>Retirar / Usar</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => openTargetModal(b)}
             className="min-h-[38px] inline-flex items-center gap-1 px-gutter-md py-gutter-xs rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface font-label text-label-sm hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors whitespace-nowrap cursor-pointer"
           >
             <MaterialIcon name="flag" size={15} />
-            <span>{hasTarget ? 'Editar meta' : 'Definir meta'}</span>
+            <span>{hasTarget ? 'Editar meta' : 'Meta'}</span>
           </button>
 
-          {b.movementsCount > 0 && (
+          {(b.movementsCount > 0 || b.withdrawalsCount > 0) && (
             <button
               type="button"
               onClick={() => setExpandedKey(isExpanded ? null : b.key)}
@@ -398,7 +552,9 @@ export const SavingsView: React.FC<SavingsViewProps> = ({
               className="min-h-[38px] inline-flex items-center gap-1 px-gutter-sm py-gutter-xs rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container font-label text-label-sm transition-colors whitespace-nowrap cursor-pointer ml-auto"
             >
               <span>
-                {isExpanded ? 'Ocultar aportes' : `Ver aportes (${b.movementsCount})`}
+                {isExpanded
+                  ? 'Ocultar'
+                  : `Historial (${b.movementsCount + b.withdrawalsCount})`}
               </span>
               <MaterialIcon
                 name={isExpanded ? 'expand_less' : 'expand_more'}
@@ -408,41 +564,96 @@ export const SavingsView: React.FC<SavingsViewProps> = ({
           )}
         </div>
 
-        {/* Expanded contributions history for this bucket */}
-        {isExpanded && b.transactions.length > 0 && (
-          <div className="pt-gutter-xs border-t border-light-outline-variant dark:border-dark-outline-variant divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
-            {b.transactions.map((tx) => {
-              const dateLabel = tx.isoDate
-                ? formatDateGroupLabel(tx.isoDate)
-                : tx.dateGroup;
-              return (
-                <button
-                  key={tx.id}
-                  type="button"
-                  onClick={() => onNavigateMovimientos(tx.id)}
-                  className="w-full text-left py-gutter-xs px-gutter-xs flex items-center justify-between gap-gutter-sm hover:bg-light-surface-container dark:hover:bg-dark-surface-container rounded-md transition-colors cursor-pointer"
-                >
-                  <div className="flex flex-col min-w-0">
-                    <span className="font-body text-body-md text-light-on-surface dark:text-dark-on-surface truncate">
-                      {tx.note}
-                    </span>
-                    <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                      {dateLabel} · {tx.time} · {tx.period}
-                    </span>
-                  </div>
-                  <div className="flex flex-col items-end shrink-0">
-                    <span className="font-mono text-mono-md font-semibold text-saving-fg dark:text-dark-saving-fg tabular-nums">
-                      + {formatCurrency(tx.amount, currency, hideAmounts)}
-                    </span>
-                    <span className="font-mono text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
-                      {formatUSD(tx.amount, bcvRate, hideAmounts)}
-                    </span>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        )}
+        {/* Expanded contributions & withdrawals history for this bucket */}
+        {isExpanded &&
+          (b.transactions.length > 0 || b.withdrawals.length > 0) && (
+            <div className="pt-gutter-xs border-t border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-gutter-xs">
+              {b.withdrawals.length > 0 && (
+                <div className="flex flex-col divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
+                  {b.withdrawals.map((wd) => {
+                    const dateLabel = wd.isoDate
+                      ? formatDateGroupLabel(wd.isoDate)
+                      : wd.dateGroup;
+                    const linkedWallet = wd.walletId
+                      ? wallets.find((w) => w.id === wd.walletId)
+                      : undefined;
+                    return (
+                      <div
+                        key={wd.id}
+                        className="py-gutter-xs px-gutter-xs flex items-center justify-between gap-gutter-sm"
+                      >
+                        <div className="flex flex-col min-w-0">
+                          <span className="font-body text-body-md text-light-on-surface dark:text-dark-on-surface truncate">
+                            {wd.note}
+                          </span>
+                          <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
+                            {wd.mode === 'liberar'
+                              ? 'Pasado a billetera'
+                              : 'Usado del ahorro'}{' '}
+                            · {dateLabel} · {wd.time}
+                            {linkedWallet ? ` · ${linkedWallet.name}` : ''}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-gutter-xs shrink-0">
+                          <div className="flex flex-col items-end">
+                            <span className="font-mono text-mono-md font-semibold text-butter-fg dark:text-dark-butter-fg tabular-nums">
+                              - {formatCurrency(wd.amount, currency, hideAmounts)}
+                            </span>
+                            <span className="font-mono text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                              {formatTransactionUSD(wd, bcvRate, hideAmounts)}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => onDeleteWithdrawal(wd.id)}
+                            aria-label="Eliminar retiro de ahorro"
+                            className="w-7 h-7 rounded-full inline-flex items-center justify-center text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-error-container hover:text-light-on-error-container dark:hover:bg-dark-error-container dark:hover:text-dark-on-error-container cursor-pointer"
+                          >
+                            <MaterialIcon name="close" size={14} />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {b.transactions.length > 0 && (
+                <div className="divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
+                  {b.transactions.map((tx) => {
+                    const dateLabel = tx.isoDate
+                      ? formatDateGroupLabel(tx.isoDate)
+                      : tx.dateGroup;
+                    return (
+                      <button
+                        key={tx.id}
+                        type="button"
+                        onClick={() => onNavigateMovimientos(tx.id)}
+                        className="w-full text-left py-gutter-xs px-gutter-xs flex items-center justify-between gap-gutter-sm hover:bg-light-surface-container dark:hover:bg-dark-surface-container rounded-md transition-colors cursor-pointer"
+                      >
+                        <div className="flex flex-col min-w-0">
+                          <span className="font-body text-body-md text-light-on-surface dark:text-dark-on-surface truncate">
+                            {tx.note}
+                          </span>
+                          <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                            {dateLabel} · {tx.time} · {tx.period}
+                          </span>
+                        </div>
+                        <div className="flex flex-col items-end shrink-0">
+                          <span className="font-mono text-mono-md font-semibold text-saving-fg dark:text-dark-saving-fg tabular-nums">
+                            + {formatCurrency(tx.amount, currency, hideAmounts)}
+                          </span>
+                          <span className="font-mono text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                            {formatTransactionUSD(tx, bcvRate, hideAmounts)}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
       </article>
     );
   };
@@ -656,11 +867,40 @@ export const SavingsView: React.FC<SavingsViewProps> = ({
               </select>
             </label>
 
-            <label className="flex flex-col gap-gutter-xs">
-              <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                Monto (Bs.) · ≈{' '}
-                {formatUSD(parseFormattedAmount(depositAmountStr), bcvRate)}
-              </span>
+            <div className="flex flex-col gap-gutter-xs">
+              <div className="flex items-center justify-between gap-gutter-xs">
+                <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  {depositCurrency === 'USD'
+                    ? `Monto (US$) · ≈ ${formatCurrency(
+                        Math.round(
+                          parseFormattedAmount(depositAmountStr) *
+                            bcvRate *
+                            100
+                        ) / 100,
+                        currency
+                      )}`
+                    : `Monto (Bs.) · ≈ ${formatUSD(
+                        parseFormattedAmount(depositAmountStr),
+                        bcvRate
+                      )}`}
+                </span>
+                <div className="inline-flex p-0.5 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container">
+                  {(['VES', 'USD'] as InputCurrency[]).map((curr) => (
+                    <button
+                      key={curr}
+                      type="button"
+                      onClick={() => setDepositCurrency(curr)}
+                      className={`px-2 py-0.5 rounded-full font-label text-label-sm cursor-pointer ${
+                        depositCurrency === curr
+                          ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
+                          : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                      }`}
+                    >
+                      {curr === 'VES' ? 'Bs.' : 'US$'}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <input
                 type="text"
                 inputMode="decimal"
@@ -675,7 +915,27 @@ export const SavingsView: React.FC<SavingsViewProps> = ({
                 }}
                 className="w-full px-gutter-md py-gutter-sm rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums"
               />
-            </label>
+            </div>
+
+            {wallets.length > 0 && (
+              <label className="flex flex-col gap-gutter-xs">
+                <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Sale de billetera (opcional)
+                </span>
+                <select
+                  value={depositWalletId}
+                  onChange={(e) => setDepositWalletId(e.target.value)}
+                  className="w-full px-gutter-md py-gutter-sm rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-md text-light-on-surface dark:text-dark-on-surface"
+                >
+                  <option value="">Sin descontar de billetera</option>
+                  {wallets.map((w) => (
+                    <option key={w.id} value={w.id}>
+                      {w.name} ({w.currency === 'USD' ? 'US$' : 'Bs.'})
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
 
             <div className="grid grid-cols-2 gap-gutter-sm">
               <label className="flex flex-col gap-gutter-xs">
@@ -727,6 +987,247 @@ export const SavingsView: React.FC<SavingsViewProps> = ({
                 className="flex-1 min-h-[44px] px-gutter-md py-gutter-sm rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg cursor-pointer"
               >
                 Guardar
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Modal: Retirar o usar ahorro */}
+      {withdrawBucket && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4"
+          onClick={() => setWithdrawBucket(null)}
+        >
+          <form
+            onSubmit={handleConfirmWithdraw}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-lg flex flex-col gap-gutter-md"
+          >
+            <div className="flex items-center gap-gutter-sm">
+              <span className="w-10 h-10 shrink-0 rounded-full bg-butter-bg dark:bg-dark-butter-bg text-butter-fg dark:text-dark-butter-fg inline-flex items-center justify-center">
+                <MaterialIcon name={withdrawBucket.icon} size={20} />
+              </span>
+              <div className="flex flex-col min-w-0">
+                <h3 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface truncate">
+                  Usar ahorro · {withdrawBucket.name}
+                </h3>
+                <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                  Disponible: {formatCurrency(withdrawBucket.totalSaved, currency)} · ≈{' '}
+                  {formatUSD(withdrawBucket.totalSaved, bcvRate)}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-gutter-xs">
+              <div className="grid grid-cols-2 gap-gutter-xs p-gutter-xs rounded-full bg-light-surface-container-high dark:bg-dark-surface-container">
+                {(
+                  [
+                    { id: 'usar', label: 'Usar / Pagar' },
+                    { id: 'liberar', label: 'Pasar a billetera' },
+                  ] as { id: SavingsWithdrawalMode; label: string }[]
+                ).map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => {
+                      setWithdrawMode(m.id);
+                      if (m.id === 'liberar' && !withdrawWalletId && wallets[0]) {
+                        setWithdrawWalletId(wallets[0].id);
+                      } else if (m.id === 'usar') {
+                        setWithdrawWalletId('');
+                      }
+                    }}
+                    className={`py-gutter-xs rounded-full font-label text-label-sm cursor-pointer ${
+                      withdrawMode === m.id
+                        ? 'bg-butter-bg dark:bg-dark-butter-bg text-butter-fg dark:text-dark-butter-fg font-semibold'
+                        : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+              <p className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                {withdrawMode === 'usar'
+                  ? 'Descuenta de este pote (ej. boleto o emergencia) sin contarlo como gasto del mes.'
+                  : 'Mueve dinero de este pote a una billetera sin contarlo como ingreso del mes.'}
+              </p>
+            </div>
+
+            <div className="flex flex-col gap-gutter-xs">
+              <div className="flex items-center justify-between gap-gutter-xs">
+                <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  {withdrawCurrency === 'USD'
+                    ? `Monto (US$) · ≈ ${formatCurrency(
+                        Math.round(
+                          parseFormattedAmount(withdrawAmountStr) *
+                            bcvRate *
+                            100
+                        ) / 100,
+                        currency
+                      )}`
+                    : `Monto (Bs.) · ≈ ${formatUSD(
+                        parseFormattedAmount(withdrawAmountStr),
+                        bcvRate
+                      )}`}
+                </span>
+                <div className="inline-flex p-0.5 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container">
+                  {(['VES', 'USD'] as InputCurrency[]).map((curr) => (
+                    <button
+                      key={curr}
+                      type="button"
+                      onClick={() => {
+                        if (curr === withdrawCurrency) return;
+                        const val = parseFormattedAmount(withdrawAmountStr);
+                        if (val > 0 && bcvRate > 0) {
+                          const conv =
+                            curr === 'USD'
+                              ? Math.round((val / bcvRate) * 100) / 100
+                              : Math.round(val * bcvRate * 100) / 100;
+                          setWithdrawAmountStr(
+                            formatNumberVE(conv, curr === 'USD' ? 2 : 0)
+                          );
+                        }
+                        setWithdrawCurrency(curr);
+                      }}
+                      className={`px-2 py-0.5 rounded-full font-label text-label-sm cursor-pointer ${
+                        withdrawCurrency === curr
+                          ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
+                          : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                      }`}
+                    >
+                      {curr === 'VES' ? 'Bs.' : 'US$'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <input
+                type="text"
+                inputMode="decimal"
+                autoFocus
+                value={withdrawAmountStr}
+                onFocus={(e) => {
+                  if (withdrawAmountStr === '0') e.target.select();
+                }}
+                onChange={(e) => {
+                  setWithdrawAmountStr(normalizeInputAmount(e.target.value));
+                  if (withdrawError) setWithdrawError(null);
+                }}
+                className="w-full px-gutter-md py-gutter-sm rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums"
+              />
+
+              <div className="flex items-center gap-1 pt-0.5">
+                {[0.25, 0.5, 1].map((frac) => {
+                  const baseVal =
+                    withdrawCurrency === 'USD'
+                      ? bcvRate > 0
+                        ? Math.round(
+                            (withdrawBucket.totalSaved / bcvRate) * frac * 100
+                          ) / 100
+                        : 0
+                      : Math.round(withdrawBucket.totalSaved * frac * 100) / 100;
+                  const label = frac === 1 ? 'Todo' : `${frac * 100}%`;
+                  return (
+                    <button
+                      key={label}
+                      type="button"
+                      onClick={() => {
+                        const hasDec = Math.round(baseVal * 100) % 100 !== 0;
+                        setWithdrawAmountStr(
+                          formatNumberVE(
+                            baseVal,
+                            hasDec || withdrawCurrency === 'USD' ? 2 : 0
+                          )
+                        );
+                        if (withdrawError) setWithdrawError(null);
+                      }}
+                      className="px-2.5 py-0.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-primary dark:text-dark-primary font-label text-[11px] hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high cursor-pointer"
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {wallets.length > 0 && (
+              <label className="flex flex-col gap-gutter-xs">
+                <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  {withdrawMode === 'liberar'
+                    ? 'Entra en billetera'
+                    : 'Billetera (opcional)'}
+                </span>
+                <select
+                  value={withdrawWalletId}
+                  onChange={(e) => setWithdrawWalletId(e.target.value)}
+                  className="w-full px-gutter-md py-gutter-sm rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-md text-light-on-surface dark:text-dark-on-surface"
+                >
+                  <option value="">
+                    {withdrawMode === 'liberar'
+                      ? 'Sin vincular a billetera'
+                      : 'Sin tocar billeteras (ya apartado)'}
+                  </option>
+                  {wallets.map((w) => (
+                    <option key={w.id} value={w.id}>
+                      {w.name} ({w.currency === 'USD' ? 'US$' : 'Bs.'})
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+
+            <div className="grid grid-cols-2 gap-gutter-sm">
+              <label className="flex flex-col gap-gutter-xs">
+                <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Motivo / Nota
+                </span>
+                <input
+                  type="text"
+                  value={withdrawNote}
+                  onChange={(e) => setWithdrawNote(e.target.value)}
+                  placeholder="Ej. Boleto de viaje"
+                  className="w-full px-gutter-md py-gutter-sm rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-md text-light-on-surface dark:text-dark-on-surface"
+                />
+              </label>
+
+              <label className="flex flex-col gap-gutter-xs">
+                <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Fecha
+                </span>
+                <input
+                  type="date"
+                  value={withdrawDate}
+                  onChange={(e) => setWithdrawDate(e.target.value)}
+                  className="w-full px-gutter-md py-gutter-sm rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface"
+                />
+              </label>
+            </div>
+
+            {withdrawError && (
+              <div
+                role="alert"
+                className="flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container border border-light-error/25 dark:border-dark-error/25 font-label text-label-sm text-center"
+              >
+                <MaterialIcon name="error" size={16} />
+                <span>{withdrawError}</span>
+              </div>
+            )}
+
+            <div className="flex items-center gap-gutter-sm pt-gutter-xs">
+              <button
+                type="button"
+                onClick={() => setWithdrawBucket(null)}
+                className="flex-1 min-h-[44px] px-gutter-md py-gutter-sm rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface font-label text-label-lg cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                className="flex-1 min-h-[44px] px-gutter-md py-gutter-sm rounded-full bg-butter-bg dark:bg-dark-butter-bg text-butter-fg dark:text-dark-butter-fg font-label text-label-lg cursor-pointer"
+              >
+                Confirmar retiro
               </button>
             </div>
           </form>
@@ -804,6 +1305,19 @@ export const SavingsView: React.FC<SavingsViewProps> = ({
                 Guardar meta
               </button>
             </div>
+
+            {targetBucket.target > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  onRemoveGoalTarget(targetBucket.name);
+                  setTargetBucket(null);
+                }}
+                className="w-full min-h-[40px] rounded-full text-light-error dark:text-dark-error font-label text-label-sm hover:bg-light-error-container dark:hover:bg-dark-error-container transition-colors cursor-pointer"
+              >
+                Quitar meta (mantener lo ahorrado)
+              </button>
+            )}
           </form>
         </div>
       )}

@@ -3,15 +3,20 @@ import {
   BudgetLimit,
   CategoryItem,
   CurrencyCode,
+  InputCurrency,
   MovementType,
   SavingsGoal,
+  WalletBalanceItem,
 } from '../types/ambar';
 import {
   BS_PREFIX,
+  formatBCVRate,
   formatCurrency,
   formatDateGroupLabel,
   formatNumberVE,
   formatUSD,
+  formatUSDAmount,
+  formatWalletAmount,
   getOffsetISODate,
   parseFormattedAmount,
 } from '../utils/format';
@@ -28,6 +33,7 @@ interface QuickEntryPanelProps {
   categories: CategoryItem[];
   budgets: (BudgetLimit & { spent: number; pct: number })[];
   goals: SavingsGoal[];
+  wallets?: WalletBalanceItem[];
   onToggleDarkMode?: () => void;
   onNavigateResumen?: () => void;
   onAddCategory?: (input: {
@@ -45,6 +51,11 @@ interface QuickEntryPanelProps {
     dateGroup: string;
     isoDate?: string;
     recurring: boolean;
+    originalCurrency?: InputCurrency;
+    originalAmount?: number;
+    usdAmount?: number;
+    bcvRateAtTx?: number;
+    walletId?: string;
   }) => void;
 }
 
@@ -97,7 +108,7 @@ const TYPE_CONFIG: Record<
     label: 'Ahorro',
     eyebrow: 'Ingrese el monto',
     cta: 'Sumar al ahorro',
-    heading: 'Alcancía o meta',
+    heading: 'Destino del ahorro',
     tabClass:
       'bg-saving-bg dark:bg-dark-saving-bg text-saving-fg dark:text-dark-saving-fg',
     chipSelectedClass:
@@ -118,8 +129,8 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({
   darkMode,
   bcvRate,
   categories,
-  budgets,
   goals,
+  wallets = [],
   onToggleDarkMode,
   onNavigateResumen,
   onAddCategory,
@@ -129,6 +140,10 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({
 }) => {
   const [type, setType] = useState<MovementType>('gasto');
   const [category, setCategory] = useState<string>('Comida');
+  const [inputCurrency, setInputCurrency] = useState<InputCurrency>('VES');
+  const [selectedWalletId, setSelectedWalletId] = useState<string>(
+    () => wallets[0]?.id || ''
+  );
   const [amountStr, setAmountStr] = useState<string>('0');
   const [note, setNote] = useState<string>('');
   const [recurring, setRecurring] = useState<boolean>(false);
@@ -240,6 +255,18 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({
 
   useEffect(() => {
     if (
+      wallets.length > 0 &&
+      selectedWalletId !== '' &&
+      !wallets.some((w) => w.id === selectedWalletId)
+    ) {
+      setSelectedWalletId(wallets[0].id);
+    } else if (wallets.length > 0 && selectedWalletId === '' && type !== 'ahorro') {
+      setSelectedWalletId(wallets[0].id);
+    }
+  }, [wallets, selectedWalletId, type]);
+
+  useEffect(() => {
+    if (
       activeItems.length > 0 &&
       !activeItems.some((item) => item.name === category)
     ) {
@@ -251,6 +278,40 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({
     () => parseFormattedAmount(amountStr),
     [amountStr]
   );
+
+  const convertedBsAmount = useMemo(() => {
+    if (inputCurrency === 'USD') {
+      if (bcvRate <= 0) return 0;
+      return Math.round(parsedAmount * bcvRate * 100) / 100;
+    }
+    return parsedAmount;
+  }, [inputCurrency, parsedAmount, bcvRate]);
+
+  const handleToggleInputCurrency = (nextCurr: InputCurrency) => {
+    if (nextCurr === inputCurrency) return;
+    if (parsedAmount > 0 && bcvRate > 0) {
+      const converted =
+        nextCurr === 'USD'
+          ? Math.round((parsedAmount / bcvRate) * 100) / 100
+          : Math.round(parsedAmount * bcvRate * 100) / 100;
+      const hasDec = Math.round(converted * 100) % 100 !== 0;
+      setAmountStr(
+        formatNumberVE(converted, nextCurr === 'USD' || hasDec ? 2 : 0)
+      );
+    }
+    setInputCurrency(nextCurr);
+  };
+
+  const handleSelectWallet = (wallet: WalletBalanceItem | null) => {
+    if (!wallet) {
+      setSelectedWalletId('');
+      return;
+    }
+    setSelectedWalletId(wallet.id);
+    if (parsedAmount === 0) {
+      setInputCurrency(wallet.currency);
+    }
+  };
 
   const handleSelectType = (nextType: MovementType) => {
     setType(nextType);
@@ -315,20 +376,41 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({
   }, [type, category, goals, currency, hideAmounts]);
 
   const handleSave = () => {
-    const amount = parseFormattedAmount(amountStr);
-    if (amount <= 0) {
+    const rawAmount = parseFormattedAmount(amountStr);
+    if (rawAmount <= 0) {
       showToast('Ingresa un monto mayor a 0', 'error', 2400);
       return;
     }
 
+    if (inputCurrency === 'USD' && bcvRate <= 0) {
+      showToast('Espera la tasa BCV para convertir a Bs.', 'error', 2400);
+      return;
+    }
+
+    const amountBs =
+      inputCurrency === 'USD'
+        ? Math.round(rawAmount * bcvRate * 100) / 100
+        : rawAmount;
+    const usdAmount =
+      inputCurrency === 'USD'
+        ? rawAmount
+        : bcvRate > 0
+          ? Math.round((rawAmount / bcvRate) * 100) / 100
+          : 0;
+
     onSaveMovement({
       type,
-      amount,
+      amount: amountBs,
       category,
       note,
       dateGroup: dateGroupLabel,
       isoDate: selectedDate,
       recurring,
+      originalCurrency: inputCurrency,
+      originalAmount: rawAmount,
+      usdAmount,
+      bcvRateAtTx: bcvRate > 0 ? bcvRate : undefined,
+      walletId: selectedWalletId || undefined,
     });
 
     const actionWord =
@@ -337,11 +419,11 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({
         : type === 'ingreso'
           ? 'Ingreso'
           : 'Ahorro';
-    showToast(
-      `${actionWord}: ${formatCurrency(amount, currency)} en ${category}`,
-      'success',
-      2500
-    );
+    const displaySaved =
+      inputCurrency === 'USD'
+        ? formatUSDAmount(rawAmount)
+        : formatCurrency(amountBs, currency);
+    showToast(`${actionWord}: ${displaySaved} en ${category}`, 'success', 2500);
     setAmountStr('0');
     setNote('');
   };
@@ -489,19 +571,50 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({
           })}
         </div>
 
-        {/* Amount Input — Always 0 unless user enters an amount, no quick increment pills */}
+        {/* Amount Input — Toggle Bs. / USD, always 0 unless user enters an amount */}
         <div className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container p-gutter-md flex flex-col items-center gap-gutter-xs">
-          <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            {cfg.eyebrow}
-          </span>
+          <div className="w-full flex items-center justify-between gap-gutter-xs">
+            <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              {cfg.eyebrow}
+            </span>
+            <div
+              role="group"
+              aria-label="Moneda del monto"
+              className="inline-flex p-0.5 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-low"
+            >
+              {(['VES', 'USD'] as InputCurrency[]).map((curr) => {
+                const active = inputCurrency === curr;
+                return (
+                  <button
+                    key={curr}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => handleToggleInputCurrency(curr)}
+                    className={`px-2.5 py-0.5 rounded-full font-label text-label-sm transition-colors whitespace-nowrap cursor-pointer ${
+                      active
+                        ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
+                        : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
+                    }`}
+                  >
+                    {curr === 'VES' ? 'Bs.' : 'US$'}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           <div className="flex items-baseline justify-center gap-gutter-xs">
             <span className="font-headline text-headline-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              {BS_PREFIX}
+              {inputCurrency === 'USD' ? 'US$' : BS_PREFIX}
             </span>
             <input
               type="text"
               inputMode="decimal"
-              aria-label="Monto en bolívares"
+              aria-label={
+                inputCurrency === 'USD'
+                  ? 'Monto en dólares'
+                  : 'Monto en bolívares'
+              }
               value={amountStr}
               onChange={(e) => handleAmountChange(e.target.value)}
               onFocus={handleAmountFocus}
@@ -510,7 +623,9 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({
             />
           </div>
           <span className="font-mono text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
-            ≈ {formatUSD(parsedAmount, bcvRate)} (BCV)
+            {inputCurrency === 'USD'
+              ? `≈ ${formatCurrency(convertedBsAmount, currency)} · BCV ${formatBCVRate(bcvRate)}`
+              : `≈ ${formatUSD(parsedAmount, bcvRate)} (BCV)`}
           </span>
         </div>
 
@@ -584,6 +699,57 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({
             })}
           </div>
         </div>
+
+        {/* Wallet Selector (compact) */}
+        {wallets.length > 0 && (
+          <div className="flex flex-col gap-gutter-xs">
+            <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              {type === 'ingreso'
+                ? 'Recibido en'
+                : type === 'ahorro'
+                  ? 'Sale de (opcional)'
+                  : 'Pagado desde'}
+            </span>
+            <div className="flex flex-wrap gap-gutter-xs">
+              {wallets.map((w) => {
+                const selected = selectedWalletId === w.id;
+                return (
+                  <button
+                    key={w.id}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => handleSelectWallet(w)}
+                    className={`inline-flex items-center gap-1.5 px-gutter-sm py-gutter-xs rounded-full font-label text-label-sm transition-colors whitespace-nowrap cursor-pointer ${
+                      selected
+                        ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
+                        : 'bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high'
+                    }`}
+                  >
+                    <MaterialIcon name={w.icon} size={14} />
+                    <span>{w.name}</span>
+                    <span className="opacity-75 font-mono">
+                      ({formatWalletAmount(w.balance, w.currency, hideAmounts)})
+                    </span>
+                  </button>
+                );
+              })}
+              {type === 'ahorro' && (
+                <button
+                  type="button"
+                  aria-pressed={selectedWalletId === ''}
+                  onClick={() => handleSelectWallet(null)}
+                  className={`inline-flex items-center px-gutter-sm py-gutter-xs rounded-full font-label text-label-sm transition-colors whitespace-nowrap cursor-pointer ${
+                    selectedWalletId === ''
+                      ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
+                      : 'bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high'
+                  }`}
+                >
+                  Sin descontar
+                </button>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Note & Recurring */}
         <input
@@ -725,20 +891,50 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({
           })}
         </div>
 
-        {/* Hero Amount Card — Always 0 unless user types something, no quick increment pills */}
+        {/* Hero Amount Card — Toggle Bs. / USD, always 0 unless user types something */}
         <section className="w-full rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-lg flex flex-col items-center gap-gutter-sm">
-          <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            {cfg.eyebrow}
-          </span>
+          <div className="w-full flex items-center justify-between gap-gutter-xs">
+            <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              {cfg.eyebrow}
+            </span>
+            <div
+              role="group"
+              aria-label="Moneda del monto"
+              className="inline-flex p-0.5 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container"
+            >
+              {(['VES', 'USD'] as InputCurrency[]).map((curr) => {
+                const active = inputCurrency === curr;
+                return (
+                  <button
+                    key={curr}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => handleToggleInputCurrency(curr)}
+                    className={`min-h-[32px] px-3 py-1 rounded-full font-label text-label-sm transition-colors whitespace-nowrap cursor-pointer ${
+                      active
+                        ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
+                        : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
+                    }`}
+                  >
+                    {curr === 'VES' ? 'Bs.' : 'US$'}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
           <div className="flex items-baseline justify-center gap-gutter-xs w-full">
             <span className="font-headline text-headline-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              {BS_PREFIX}
+              {inputCurrency === 'USD' ? 'US$' : BS_PREFIX}
             </span>
             <input
               type="text"
               inputMode="decimal"
-              aria-label="Monto en bolívares"
+              aria-label={
+                inputCurrency === 'USD'
+                  ? 'Monto en dólares'
+                  : 'Monto en bolívares'
+              }
               value={amountStr}
               onChange={(e) => handleAmountChange(e.target.value)}
               onFocus={handleAmountFocus}
@@ -748,7 +944,9 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({
           </div>
 
           <span className="font-mono text-mono-md text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
-            ≈ {formatUSD(parsedAmount, bcvRate)} (BCV)
+            {inputCurrency === 'USD'
+              ? `≈ ${formatCurrency(convertedBsAmount, currency)} · BCV ${formatBCVRate(bcvRate)}`
+              : `≈ ${formatUSD(parsedAmount, bcvRate)} (BCV)`}
           </span>
 
           {contextHint && (
@@ -833,6 +1031,57 @@ export const QuickEntryPanel: React.FC<QuickEntryPanelProps> = ({
             })}
           </div>
         </section>
+
+        {/* Wallet Selector (full mobile) */}
+        {wallets.length > 0 && (
+          <section className="flex flex-col gap-gutter-sm">
+            <h2 className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">
+              {type === 'ingreso'
+                ? 'Recibido en'
+                : type === 'ahorro'
+                  ? 'Sale de (opcional)'
+                  : 'Pagado desde'}
+            </h2>
+            <div className="flex flex-wrap items-center gap-gutter-sm">
+              {wallets.map((w) => {
+                const selected = selectedWalletId === w.id;
+                return (
+                  <button
+                    key={w.id}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => handleSelectWallet(w)}
+                    className={`inline-flex items-center gap-gutter-xs min-h-[44px] px-gutter-md py-gutter-sm rounded-full border font-label text-label-sm transition-colors whitespace-nowrap cursor-pointer ${
+                      selected
+                        ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary border-light-primary dark:border-dark-primary'
+                        : 'bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant border-light-outline-variant dark:border-dark-outline-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high'
+                    }`}
+                  >
+                    <MaterialIcon name={w.icon} size={17} />
+                    <span>{w.name}</span>
+                    <span className="opacity-80 font-mono tabular-nums">
+                      ({formatWalletAmount(w.balance, w.currency, hideAmounts)})
+                    </span>
+                  </button>
+                );
+              })}
+              {type === 'ahorro' && (
+                <button
+                  type="button"
+                  aria-pressed={selectedWalletId === ''}
+                  onClick={() => handleSelectWallet(null)}
+                  className={`inline-flex items-center min-h-[44px] px-gutter-md py-gutter-sm rounded-full border font-label text-label-sm transition-colors whitespace-nowrap cursor-pointer ${
+                    selectedWalletId === ''
+                      ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary border-light-primary dark:border-dark-primary'
+                      : 'bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant border-light-outline-variant dark:border-dark-outline-variant'
+                  }`}
+                >
+                  Sin descontar
+                </button>
+              )}
+            </div>
+          </section>
+        )}
 
         {/* Note & Recurring */}
         <section className="flex flex-col gap-gutter-sm">

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { AmbarLogo } from './components/AmbarLogo';
+import { DebtsView } from './components/DebtsView';
 import { HistoryView } from './components/HistoryView';
 import { LoginScreen } from './components/LoginScreen';
 import { MaterialIcon } from './components/MaterialIcon';
@@ -10,6 +11,7 @@ import { QuickEntryPanel } from './components/QuickEntryPanel';
 import { SavingsView } from './components/SavingsView';
 import { SettingsView } from './components/SettingsView';
 import { SummaryView } from './components/SummaryView';
+import { WalletsView } from './components/WalletsView';
 import { useAmbarStore } from './hooks/useAmbarStore';
 import { useBCVRate } from './hooks/useBCVRate';
 import { AppView } from './types/ambar';
@@ -17,8 +19,10 @@ import { AppView } from './types/ambar';
 const DESKTOP_NAV: { id: AppView; label: string; icon: string }[] = [
   { id: 'resumen', label: 'Resumen', icon: 'bar_chart' },
   { id: 'movimientos', label: 'Movimientos', icon: 'receipt_long' },
+  { id: 'billeteras', label: 'Billeteras', icon: 'account_balance_wallet' },
+  { id: 'deudas', label: 'Deudas', icon: 'handshake' },
   { id: 'ahorros', label: 'Ahorros', icon: 'savings' },
-  { id: 'planificacion', label: 'Planificación', icon: 'flag' },
+  { id: 'planificacion', label: 'Planificación', icon: 'event_repeat' },
   { id: 'ajustes', label: 'Ajustes', icon: 'tune' },
 ];
 
@@ -26,13 +30,13 @@ const MOBILE_NAV: { id: AppView; label: string; icon: string }[] = [
   { id: 'resumen', label: 'Resumen', icon: 'bar_chart' },
   { id: 'movimientos', label: 'Movimientos', icon: 'receipt_long' },
   { id: 'registro', label: 'Registrar', icon: 'add_circle' },
-  { id: 'planificacion', label: 'Metas', icon: 'savings' },
+  { id: 'ahorros', label: 'Ahorros', icon: 'savings' },
   { id: 'ajustes', label: 'Ajustes', icon: 'tune' },
 ];
 
 export default function App() {
-  const store = useAmbarStore();
   const bcv = useBCVRate();
+  const store = useAmbarStore(bcv.rate);
   const [activeView, setActiveView] = useState<AppView>('resumen');
   const [selectedHistoryId, setSelectedHistoryId] = useState<string | null>(
     null
@@ -46,6 +50,9 @@ export default function App() {
     savingsBuckets,
     periodTransactions,
     totalGoalsSaved,
+    walletBalances,
+    debtSummary,
+    pendingFixedAlerts,
   } = store;
 
   if (!state.session.isAuthenticated) {
@@ -192,17 +199,27 @@ export default function App() {
               goals={state.goals}
               savingsBuckets={savingsBuckets}
               totalGoalsSaved={totalGoalsSaved}
+              wallets={walletBalances}
+              debtSummary={debtSummary}
               dueBills={state.dueBills}
+              pendingFixed={pendingFixedAlerts}
               recentTransactions={periodTransactions}
+              allTransactions={state.transactions}
               onSelectPeriod={store.setPeriod}
               onToggleDarkMode={store.toggleDarkMode}
               onSaveMovement={store.addMovement}
               onAddDueBill={store.addDueBill}
+              onUpdateDueBill={store.updateDueBill}
+              onDeleteDueBill={store.deleteDueBill}
               onPayBill={store.payDueBill}
+              onConfirmFixed={store.confirmFixedToday}
+              onDismissFixed={store.dismissFixedPeriod}
               onNavigateMovimientos={(txId) => {
                 if (txId) setSelectedHistoryId(txId);
                 setActiveView('movimientos');
               }}
+              onNavigateBilleteras={() => setActiveView('billeteras')}
+              onNavigateDeudas={() => setActiveView('deudas')}
               onNavigateAhorros={() => setActiveView('ahorros')}
               onNavigatePlanificacion={() => setActiveView('planificacion')}
               onAddCategory={store.addCategory}
@@ -223,6 +240,7 @@ export default function App() {
                   categories={state.categories}
                   budgets={budgetUsage}
                   goals={state.goals}
+                  wallets={walletBalances}
                   onToggleDarkMode={store.toggleDarkMode}
                   onNavigateResumen={() => setActiveView('resumen')}
                   onAddCategory={store.addCategory}
@@ -248,17 +266,27 @@ export default function App() {
                   goals={state.goals}
                   savingsBuckets={savingsBuckets}
                   totalGoalsSaved={totalGoalsSaved}
+                  wallets={walletBalances}
+                  debtSummary={debtSummary}
                   dueBills={state.dueBills}
+                  pendingFixed={pendingFixedAlerts}
                   recentTransactions={periodTransactions}
+                  allTransactions={state.transactions}
                   onSelectPeriod={store.setPeriod}
                   onToggleDarkMode={store.toggleDarkMode}
                   onSaveMovement={store.addMovement}
                   onAddDueBill={store.addDueBill}
+                  onUpdateDueBill={store.updateDueBill}
+                  onDeleteDueBill={store.deleteDueBill}
                   onPayBill={store.payDueBill}
+                  onConfirmFixed={store.confirmFixedToday}
+                  onDismissFixed={store.dismissFixedPeriod}
                   onNavigateMovimientos={(txId) => {
                     if (txId) setSelectedHistoryId(txId);
                     setActiveView('movimientos');
                   }}
+                  onNavigateBilleteras={() => setActiveView('billeteras')}
+                  onNavigateDeudas={() => setActiveView('deudas')}
                   onNavigateAhorros={() => setActiveView('ahorros')}
                   onNavigatePlanificacion={() => setActiveView('planificacion')}
                   onAddCategory={store.addCategory}
@@ -277,6 +305,7 @@ export default function App() {
               darkMode={state.settings.darkMode}
               bcvRate={bcv.rate}
               categories={state.categories}
+              wallets={walletBalances}
               transactions={periodTransactions}
               summary={summary}
               initialSelectedId={selectedHistoryId}
@@ -285,6 +314,44 @@ export default function App() {
               onNavigateRegistro={() => setActiveView('registro')}
               onUpdateMovement={store.updateMovement}
               onDeleteMovement={store.deleteMovement}
+            />
+          )}
+
+          {activeView === 'billeteras' && (
+            <WalletsView
+              currency={state.settings.currency}
+              hideAmounts={state.settings.hideAmounts}
+              darkMode={state.settings.darkMode}
+              bcvRate={bcv.rate}
+              wallets={walletBalances}
+              transfers={state.transfers}
+              onToggleDarkMode={store.toggleDarkMode}
+              onNavigateResumen={() => setActiveView('resumen')}
+              onAddWallet={store.addWallet}
+              onUpdateWallet={store.updateWallet}
+              onDeleteWallet={store.deleteWallet}
+              onAddTransfer={store.addTransfer}
+              onDeleteTransfer={store.deleteTransfer}
+            />
+          )}
+
+          {activeView === 'deudas' && (
+            <DebtsView
+              currency={state.settings.currency}
+              hideAmounts={state.settings.hideAmounts}
+              darkMode={state.settings.darkMode}
+              bcvRate={bcv.rate}
+              debts={state.debts}
+              debtSummary={debtSummary}
+              wallets={walletBalances}
+              onToggleDarkMode={store.toggleDarkMode}
+              onNavigateResumen={() => setActiveView('resumen')}
+              onAddDebt={store.addDebt}
+              onUpdateDebt={store.updateDebt}
+              onAddDebtPayment={store.addDebtPayment}
+              onReopenDebt={store.reopenDebt}
+              onDeleteDebtPayment={store.deleteDebtPayment}
+              onDeleteDebt={store.deleteDebt}
             />
           )}
 
@@ -298,6 +365,7 @@ export default function App() {
               buckets={savingsBuckets}
               totalSaved={totalGoalsSaved}
               categories={state.categories}
+              wallets={walletBalances}
               onSelectPeriod={store.setPeriod}
               onToggleDarkMode={store.toggleDarkMode}
               onNavigateResumen={() => setActiveView('resumen')}
@@ -307,6 +375,9 @@ export default function App() {
               }}
               onSaveMovement={store.addMovement}
               onSetGoalTarget={store.setGoalTargetForCategory}
+              onRemoveGoalTarget={store.removeGoalTargetForCategory}
+              onWithdrawSavings={store.withdrawFromSavings}
+              onDeleteWithdrawal={store.deleteSavingsWithdrawal}
               onAddCategory={store.addCategory}
             />
           )}
@@ -318,19 +389,21 @@ export default function App() {
               hideAmounts={state.settings.hideAmounts}
               darkMode={state.settings.darkMode}
               bcvRate={bcv.rate}
-              goals={state.goals}
-              totalGoalsSaved={totalGoalsSaved}
+              categories={state.categories}
               budgets={budgetUsage}
               fixedMovements={state.fixedMovements}
               onSelectPeriod={store.setPeriod}
               onToggleDarkMode={store.toggleDarkMode}
               onNavigateResumen={() => setActiveView('resumen')}
-              onNavigateAhorros={() => setActiveView('ahorros')}
-              onContributeGoal={store.contributeGoal}
-              onAddGoal={store.addGoal}
               onAddBudget={store.addBudget}
+              onUpdateBudget={store.updateBudget}
+              onDeleteBudget={store.deleteBudget}
               onAddFixed={store.addFixed}
               onToggleFixed={store.toggleFixed}
+              onConfirmFixed={store.confirmFixedToday}
+              onDismissFixed={store.dismissFixedPeriod}
+              onUpdateFixed={store.updateFixed}
+              onDeleteFixed={store.deleteFixed}
             />
           )}
 

@@ -2,15 +2,48 @@ export type MovementType = 'gasto' | 'ingreso' | 'ahorro';
 
 export type CurrencyCode = 'VES';
 
+export type InputCurrency = 'VES' | 'USD';
+
 export type PeriodId = 'Dic 2026' | 'Nov 2026' | 'Oct 2026';
 
 export type AppView =
   | 'resumen'
   | 'registro'
   | 'movimientos'
+  | 'billeteras'
+  | 'deudas'
   | 'ahorros'
   | 'planificacion'
   | 'ajustes';
+
+export interface WalletAccount {
+  id: string;
+  name: string;
+  currency: InputCurrency;
+  icon: string;
+  initialBalance: number;
+  tone: 'income' | 'saving' | 'butter' | 'expense';
+}
+
+export interface WalletBalanceItem extends WalletAccount {
+  balance: number;
+  equivalentBs: number;
+  equivalentUsd: number;
+  movementsCount: number;
+}
+
+export interface WalletTransfer {
+  id: string;
+  isoDate: string;
+  dateGroup: string;
+  time: string;
+  fromWalletId: string;
+  toWalletId: string;
+  fromAmount: number;
+  toAmount: number;
+  exchangeRate?: number;
+  note: string;
+}
 
 export interface Transaction {
   id: string;
@@ -22,6 +55,11 @@ export interface Transaction {
   category: string;
   note: string;
   amount: number;
+  originalCurrency?: InputCurrency;
+  originalAmount?: number;
+  usdAmount?: number;
+  bcvRateAtTx?: number;
+  walletId?: string;
   icon: string;
   recurring: boolean;
 }
@@ -42,13 +80,37 @@ export interface SavingsGoal {
   tone: 'saving' | 'butter';
 }
 
+export type SavingsWithdrawalMode = 'usar' | 'liberar';
+
+export interface SavingsWithdrawal {
+  id: string;
+  bucketKey: string;
+  bucketName: string;
+  icon: string;
+  mode: SavingsWithdrawalMode;
+  amount: number;
+  originalCurrency?: InputCurrency;
+  originalAmount?: number;
+  usdAmount?: number;
+  bcvRateAtTx?: number;
+  walletId?: string;
+  note: string;
+  isoDate: string;
+  dateGroup: string;
+  time: string;
+  period: PeriodId;
+}
+
 export interface SavingsBucket {
   key: string;
   name: string;
   icon: string;
   totalSaved: number;
+  grossSaved: number;
+  totalWithdrawn: number;
   periodSaved: number;
   movementsCount: number;
+  withdrawalsCount: number;
   lastDateLabel: string | null;
   target: number;
   goalId: string | null;
@@ -56,6 +118,7 @@ export interface SavingsBucket {
   sharePct: number;
   targetPct: number;
   transactions: Transaction[];
+  withdrawals: SavingsWithdrawal[];
 }
 
 export interface BudgetLimit {
@@ -75,17 +138,50 @@ export interface FixedMovement {
   category: string;
   icon: string;
   active: boolean;
+  confirmedPeriods?: PeriodId[];
+  dismissedPeriods?: PeriodId[];
 }
 
 export interface DueBill {
   id: string;
   name: string;
   dueText: string;
+  dueDay?: number;
   amount: number;
   category: string;
   icon: string;
   tone: 'butter' | 'expense';
   paidPeriods: PeriodId[];
+}
+
+export type DebtDirection = 'me_deben' | 'debo';
+
+export interface DebtPayment {
+  id: string;
+  isoDate: string;
+  dateGroup: string;
+  time: string;
+  amount: number;
+  amountBs: number;
+  amountUsd: number;
+  walletId?: string;
+  note: string;
+}
+
+export interface DebtItem {
+  id: string;
+  direction: DebtDirection;
+  person: string;
+  concept: string;
+  currency: InputCurrency;
+  totalAmount: number;
+  paidAmount: number;
+  bcvRateAtCreation?: number;
+  isoDate: string;
+  dueDateText?: string;
+  settled: boolean;
+  settledAt?: string;
+  payments: DebtPayment[];
 }
 
 export interface AmbarSettings {
@@ -104,9 +200,13 @@ export interface AmbarState {
   period: PeriodId;
   settings: AmbarSettings;
   transactions: Transaction[];
+  wallets: WalletAccount[];
+  transfers: WalletTransfer[];
   goals: SavingsGoal[];
   budgets: BudgetLimit[];
   fixedMovements: FixedMovement[];
   dueBills: DueBill[];
+  debts: DebtItem[];
+  savingsWithdrawals: SavingsWithdrawal[];
   categories: CategoryItem[];
 }

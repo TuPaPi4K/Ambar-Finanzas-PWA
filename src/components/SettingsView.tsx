@@ -960,7 +960,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </h3>
             </div>
             <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Se eliminarán tus movimientos, alcancías, límites, fijos y vencimientos para comenzar desde Bs. 0. Tus categorías personalizadas se conservarán.
+              Se eliminarán tus movimientos, ahorros, límites, fijos y vencimientos para comenzar desde Bs. 0. Tus categorías personalizadas se conservarán.
             </p>
             <div className="flex items-center gap-gutter-sm pt-gutter-xs">
               <button

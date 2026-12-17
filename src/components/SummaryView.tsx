@@ -4,11 +4,14 @@ import {
   CategoryItem,
   CurrencyCode,
   DueBill,
+  FixedMovement,
+  InputCurrency,
   MovementType,
   PeriodId,
   SavingsBucket,
   SavingsGoal,
   Transaction,
+  WalletBalanceItem,
 } from '../types/ambar';
 import {
   formatBCVRate,
@@ -17,12 +20,16 @@ import {
   formatNumberVE,
   formatSignedMovement,
   formatUSD,
+  formatUSDAmount,
+  formatWalletAmount,
+  getDueBillUrgency,
   parseFormattedAmount,
 } from '../utils/format';
 import { AmbarLogo } from './AmbarLogo';
 import { MaterialIcon } from './MaterialIcon';
 import { PeriodSelectorButton } from './PeriodSelectorButton';
 import { QuickEntryPanel } from './QuickEntryPanel';
+import { SpendingInsightsSection } from './SpendingInsightsSection';
 
 interface SummaryViewProps {
   period: PeriodId;
@@ -48,8 +55,19 @@ interface SummaryViewProps {
   goals: SavingsGoal[];
   savingsBuckets: SavingsBucket[];
   totalGoalsSaved: number;
+  wallets?: WalletBalanceItem[];
+  debtSummary?: {
+    toCollectUsd: number;
+    toCollectBs: number;
+    toPayUsd: number;
+    toPayBs: number;
+    activeCollectCount: number;
+    activePayCount: number;
+  };
   dueBills: DueBill[];
+  pendingFixed?: FixedMovement[];
   recentTransactions: Transaction[];
+  allTransactions?: Transaction[];
   onSelectPeriod: (period: PeriodId) => void;
   onToggleDarkMode: () => void;
   onSaveMovement: (input: {
@@ -60,15 +78,36 @@ interface SummaryViewProps {
     dateGroup: string;
     isoDate?: string;
     recurring: boolean;
+    originalCurrency?: InputCurrency;
+    originalAmount?: number;
+    usdAmount?: number;
+    bcvRateAtTx?: number;
+    walletId?: string;
   }) => void;
   onAddDueBill: (input: {
     name: string;
     dueText: string;
+    dueDay?: number;
     amount: number;
     category: string;
   }) => void;
+  onUpdateDueBill?: (
+    id: string,
+    patch: {
+      name?: string;
+      dueText?: string;
+      dueDay?: number | null;
+      amount?: number;
+      category?: string;
+    }
+  ) => void;
+  onDeleteDueBill?: (id: string) => void;
   onPayBill: (billId: string) => void;
+  onConfirmFixed?: (fixedId: string) => void;
+  onDismissFixed?: (fixedId: string) => void;
   onNavigateMovimientos: (txId?: string) => void;
+  onNavigateBilleteras: () => void;
+  onNavigateDeudas?: () => void;
   onNavigateAhorros: () => void;
   onNavigatePlanificacion: () => void;
   onAddCategory: (input: {
@@ -96,14 +135,24 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
   goals,
   savingsBuckets,
   totalGoalsSaved,
+  wallets = [],
+  debtSummary,
   dueBills,
+  pendingFixed = [],
   recentTransactions,
+  allTransactions = recentTransactions,
   onSelectPeriod,
   onToggleDarkMode,
   onSaveMovement,
   onAddDueBill,
+  onUpdateDueBill,
+  onDeleteDueBill,
   onPayBill,
+  onConfirmFixed,
+  onDismissFixed,
   onNavigateMovimientos,
+  onNavigateBilleteras,
+  onNavigateDeudas,
   onNavigateAhorros,
   onNavigatePlanificacion,
   onAddCategory,
@@ -112,8 +161,10 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
 }) => {
   const [peekAmounts, setPeekAmounts] = useState(false);
   const [isAddBillOpen, setIsAddBillOpen] = useState(false);
+  const [editingBill, setEditingBill] = useState<DueBill | null>(null);
   const [billName, setBillName] = useState('');
   const [billDueText, setBillDueText] = useState('');
+  const [billDueDay, setBillDueDay] = useState('');
   const [billAmountStr, setBillAmountStr] = useState('0');
   const [billError, setBillError] = useState<string | null>(null);
   const expenseCategories = categories.filter((c) => c.type === 'gasto');
@@ -138,8 +189,10 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
   };
 
   const openAddBillModal = () => {
+    setEditingBill(null);
     setBillName('');
     setBillDueText('');
+    setBillDueDay('');
     setBillAmountStr('0');
     setBillError(null);
     setBillCategory(
@@ -147,6 +200,19 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
         expenseCategories[0]?.name ||
         'Hogar'
     );
+    setIsAddBillOpen(true);
+  };
+
+  const openEditBillModal = (bill: DueBill) => {
+    setEditingBill(bill);
+    setBillName(bill.name);
+    setBillDueText(bill.dueText);
+    setBillDueDay(bill.dueDay ? String(bill.dueDay) : '');
+    setBillAmountStr(
+      formatNumberVE(bill.amount, bill.amount % 1 === 0 ? 0 : 2)
+    );
+    setBillError(null);
+    setBillCategory(bill.category || expenseCategories[0]?.name || 'Hogar');
     setIsAddBillOpen(true);
   };
 
@@ -161,33 +227,58 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
       setBillError('Ingresa un monto mayor a 0');
       return;
     }
+    const parsedDayNum = parseInt(billDueDay, 10);
+    const validDueDay =
+      !Number.isNaN(parsedDayNum) && parsedDayNum >= 1 && parsedDayNum <= 31
+        ? parsedDayNum
+        : undefined;
+    const finalDueText =
+      billDueText.trim() ||
+      (validDueDay ? `Día ${validDueDay}` : 'Esta semana');
+
     setBillError(null);
-    onAddDueBill({
-      name: billName.trim(),
-      dueText: billDueText.trim() || 'Esta semana',
-      amount,
-      category: billCategory,
-    });
+    if (editingBill && onUpdateDueBill) {
+      onUpdateDueBill(editingBill.id, {
+        name: billName.trim(),
+        dueText: finalDueText,
+        dueDay: validDueDay ?? null,
+        amount,
+        category: billCategory,
+      });
+    } else {
+      onAddDueBill({
+        name: billName.trim(),
+        dueText: finalDueText,
+        dueDay: validDueDay,
+        amount,
+        category: billCategory,
+      });
+    }
+    setEditingBill(null);
     setIsAddBillOpen(false);
   };
+
+  const handleDeleteEditingBill = () => {
+    if (!editingBill || !onDeleteDueBill) return;
+    onDeleteDueBill(editingBill.id);
+    setEditingBill(null);
+    setIsAddBillOpen(false);
+  };
+
+  const urgentBills = dueBills
+    .map((bill) => {
+      const isPaid = bill.paidPeriods.includes(period);
+      return { bill, urgency: getDueBillUrgency(bill, isPaid) };
+    })
+    .filter(
+      (item) =>
+        item.urgency.status === 'overdue' || item.urgency.status === 'soon'
+    );
 
   const totalPatrimonioBs = summary.available + totalGoalsSaved;
   const activeSavingsBuckets = savingsBuckets.filter(
     (b) => b.totalSaved > 0 || b.target > 0
   );
-
-  const formattedUpdated = (() => {
-    try {
-      const d = new Date(bcvUpdatedAt);
-      if (Number.isNaN(d.getTime())) return 'Hoy';
-      return d.toLocaleDateString('es-VE', {
-        day: '2-digit',
-        month: 'short',
-      });
-    } catch {
-      return 'Hoy';
-    }
-  })();
 
   const budgetColors = (tone: BudgetLimit['tone']) => {
     if (tone === 'butter') {
@@ -213,18 +304,13 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
 
   const renderBCVCalculationCard = () => (
     <section
-      aria-label="Cálculo en dólares BCV"
+      aria-label="Dinero total en dólares"
       className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm"
     >
       <div className="flex items-center justify-between gap-gutter-sm">
-        <div className="flex flex-col">
-          <h2 className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">
-            Tu dinero en dólares (BCV)
-          </h2>
-          <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
-            1 USD = {formatBCVRate(bcvRate)} · {formattedUpdated}
-          </span>
-        </div>
+        <h2 className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">
+          Dinero Total (Disponible + Ahorros)
+        </h2>
         <button
           type="button"
           onClick={onRefreshBCV}
@@ -250,7 +336,7 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
       <div className="rounded-lg bg-income-bg dark:bg-dark-income-bg text-income-fg dark:text-dark-income-fg p-gutter-md flex items-center justify-between gap-gutter-sm">
         <div className="flex flex-col">
           <span className="font-label text-label-sm">
-            Total en dólares (Disponible + Alcancías)
+            Total en dólares
           </span>
           <span className="font-body text-body-md opacity-85 tabular-nums">
             {formatCurrency(
@@ -277,7 +363,7 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
         </div>
         <div className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container p-gutter-sm flex flex-col gap-gutter-xs">
           <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            En alcancías
+            En ahorros
           </span>
           <span className="font-mono text-mono-md font-semibold text-light-on-surface dark:text-dark-on-surface tabular-nums">
             {formatUSD(totalGoalsSaved, bcvRate, hideAmounts, peekAmounts)}
@@ -286,6 +372,284 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
       </div>
     </section>
   );
+
+  const renderWalletsSection = () =>
+    wallets.length > 0 ? (
+      <section
+        aria-label="Mis billeteras"
+        className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm"
+      >
+        <div className="flex items-center justify-between gap-gutter-sm">
+          <h2 className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">
+            Mis billeteras
+          </h2>
+          <button
+            type="button"
+            onClick={onNavigateBilleteras}
+            className="font-label text-label-sm text-light-primary dark:text-dark-primary hover:underline whitespace-nowrap cursor-pointer"
+          >
+            Cambiar / Administrar →
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-gutter-xs sm:gap-gutter-sm">
+          {wallets.slice(0, 3).map((w) => {
+            const badgeCls =
+              w.tone === 'income'
+                ? 'bg-income-bg dark:bg-dark-income-bg text-income-fg dark:text-dark-income-fg'
+                : w.tone === 'saving'
+                  ? 'bg-saving-bg dark:bg-dark-saving-bg text-saving-fg dark:text-dark-saving-fg'
+                  : w.tone === 'butter'
+                    ? 'bg-butter-bg dark:bg-dark-butter-bg text-butter-fg dark:text-dark-butter-fg'
+                    : 'bg-expense-bg dark:bg-dark-expense-bg text-expense-fg dark:text-dark-expense-fg';
+
+            return (
+              <button
+                key={w.id}
+                type="button"
+                onClick={onNavigateBilleteras}
+                className="text-left rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container p-gutter-sm flex flex-col gap-gutter-xs hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors cursor-pointer"
+              >
+                <div className="flex items-center gap-gutter-xs min-w-0">
+                  <span
+                    className={`w-7 h-7 shrink-0 rounded-full inline-flex items-center justify-center ${badgeCls}`}
+                  >
+                    <MaterialIcon name={w.icon} size={15} />
+                  </span>
+                  <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
+                    {w.name}
+                  </span>
+                </div>
+                <span className="font-mono text-mono-md font-semibold text-light-on-surface dark:text-dark-on-surface tabular-nums truncate">
+                  {formatWalletAmount(
+                    w.balance,
+                    w.currency,
+                    hideAmounts,
+                    peekAmounts
+                  )}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+    ) : null;
+
+  const renderDebtsSection = () =>
+    onNavigateDeudas ? (
+      <section
+        aria-label="Deudas y dinero por cobrar"
+        className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm"
+      >
+        <div className="flex items-center justify-between gap-gutter-sm">
+          <div className="flex items-center gap-gutter-xs min-w-0">
+            <MaterialIcon
+              name="handshake"
+              size={18}
+              className="text-light-primary dark:text-dark-primary shrink-0"
+            />
+            <h2 className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface truncate">
+              Deudas (Me deben / Debo)
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={onNavigateDeudas}
+            className="font-label text-label-sm text-light-primary dark:text-dark-primary hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            Ver / Anotar →
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 gap-gutter-sm">
+          <button
+            type="button"
+            onClick={onNavigateDeudas}
+            className="text-left rounded-lg bg-income-bg/75 dark:bg-dark-income-bg/75 text-income-fg dark:text-dark-income-fg p-gutter-sm flex flex-col gap-0.5 hover:opacity-90 transition-opacity cursor-pointer"
+          >
+            <div className="flex items-center justify-between gap-1">
+              <span className="font-label text-label-sm">Me deben</span>
+              <span className="font-label text-[11px] opacity-80">
+                {debtSummary?.activeCollectCount || 0}
+              </span>
+            </div>
+            <span className="font-mono text-mono-md font-semibold tabular-nums truncate">
+              {formatUSDAmount(
+                debtSummary?.toCollectUsd || 0,
+                hideAmounts,
+                peekAmounts
+              )}
+            </span>
+            <span className="font-mono text-[11px] opacity-80 tabular-nums truncate">
+              ≈{' '}
+              {formatCurrency(
+                debtSummary?.toCollectBs || 0,
+                currency,
+                hideAmounts,
+                peekAmounts
+              )}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onNavigateDeudas}
+            className="text-left rounded-lg bg-expense-bg/80 dark:bg-dark-expense-bg/80 text-expense-fg dark:text-dark-expense-fg p-gutter-sm flex flex-col gap-0.5 hover:opacity-90 transition-opacity cursor-pointer"
+          >
+            <div className="flex items-center justify-between gap-1">
+              <span className="font-label text-label-sm">Debo</span>
+              <span className="font-label text-[11px] opacity-80">
+                {debtSummary?.activePayCount || 0}
+              </span>
+            </div>
+            <span className="font-mono text-mono-md font-semibold tabular-nums truncate">
+              {formatUSDAmount(
+                debtSummary?.toPayUsd || 0,
+                hideAmounts,
+                peekAmounts
+              )}
+            </span>
+            <span className="font-mono text-[11px] opacity-80 tabular-nums truncate">
+              ≈{' '}
+              {formatCurrency(
+                debtSummary?.toPayBs || 0,
+                currency,
+                hideAmounts,
+                peekAmounts
+              )}
+            </span>
+          </button>
+        </div>
+      </section>
+    ) : null;
+
+  const renderRemindersBanner = () =>
+    urgentBills.length > 0 || (pendingFixed.length > 0 && onConfirmFixed) ? (
+      <section
+        aria-label="Avisos y recordatorios"
+        className="rounded-xl bg-butter-bg/65 dark:bg-dark-butter-bg/45 border border-butter-fg/20 dark:border-dark-butter-fg/25 p-gutter-md flex flex-col gap-gutter-sm"
+      >
+        <div className="flex items-center justify-between gap-gutter-sm">
+          <div className="flex items-center gap-gutter-xs text-butter-fg dark:text-dark-butter-fg">
+            <MaterialIcon name="notifications_active" size={18} />
+            <h2 className="font-label text-label-lg">
+              Avisos de hoy ({urgentBills.length + pendingFixed.length})
+            </h2>
+          </div>
+          {pendingFixed.length > 0 && (
+            <button
+              type="button"
+              onClick={onNavigatePlanificacion}
+              className="font-label text-label-sm text-butter-fg dark:text-dark-butter-fg hover:underline whitespace-nowrap cursor-pointer"
+            >
+              Ver fijos →
+            </button>
+          )}
+        </div>
+
+        <div className="flex flex-col gap-gutter-xs">
+          {urgentBills.map(({ bill, urgency }) => {
+            const isOverdue = urgency.status === 'overdue';
+            return (
+              <div
+                key={`urgent-${bill.id}`}
+                className={`rounded-lg px-gutter-sm py-gutter-xs flex items-center justify-between gap-gutter-sm border ${
+                  isOverdue
+                    ? 'bg-light-error-container/85 dark:bg-dark-error-container/80 text-light-on-error-container dark:text-dark-on-error-container border-light-error/30 dark:border-dark-error/30'
+                    : 'bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface border-light-outline-variant dark:border-dark-outline-variant'
+                }`}
+              >
+                <div className="flex items-center gap-gutter-xs min-w-0">
+                  <MaterialIcon
+                    name={isOverdue ? 'warning' : 'schedule'}
+                    size={18}
+                    className={
+                      isOverdue
+                        ? 'text-light-error dark:text-dark-error shrink-0'
+                        : 'text-butter-fg dark:text-dark-butter-fg shrink-0'
+                    }
+                  />
+                  <div className="flex flex-col min-w-0">
+                    <span className="font-title text-title-md truncate">
+                      {bill.name} · {urgency.label}
+                    </span>
+                    <span className="font-mono text-label-sm opacity-85 tabular-nums">
+                      {formatCurrency(
+                        bill.amount,
+                        currency,
+                        hideAmounts,
+                        peekAmounts
+                      )}
+                    </span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onPayBill(bill.id)}
+                  className={`min-h-[34px] px-gutter-sm py-1 rounded-full font-label text-label-sm whitespace-nowrap shrink-0 cursor-pointer ${
+                    isOverdue
+                      ? 'bg-light-error dark:bg-dark-error text-light-on-error dark:text-dark-on-error'
+                      : 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
+                  }`}
+                >
+                  Pagar
+                </button>
+              </div>
+            );
+          })}
+
+          {onConfirmFixed &&
+            pendingFixed.map((f) => (
+              <div
+                key={`fixed-alert-${f.id}`}
+                className="rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant px-gutter-sm py-gutter-xs flex items-center justify-between gap-gutter-sm"
+              >
+                <div className="flex items-center gap-gutter-xs min-w-0">
+                  <MaterialIcon
+                    name={f.icon}
+                    size={18}
+                    className="text-light-primary dark:text-dark-primary shrink-0"
+                  />
+                  <div className="flex flex-col min-w-0">
+                    <span className="font-title text-title-md truncate">
+                      ¿Registrar {f.name} hoy?
+                    </span>
+                    <span className="font-mono text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                      Fijo día {f.day} ·{' '}
+                      {formatSignedMovement(
+                        f.amount,
+                        f.type,
+                        currency,
+                        hideAmounts,
+                        peekAmounts
+                      )}
+                    </span>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => onConfirmFixed(f.id)}
+                    className="min-h-[34px] px-gutter-sm py-1 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm whitespace-nowrap cursor-pointer"
+                  >
+                    Registrar hoy
+                  </button>
+                  {onDismissFixed && (
+                    <button
+                      type="button"
+                      onClick={() => onDismissFixed(f.id)}
+                      aria-label={`Omitir ${f.name} este mes`}
+                      className="w-8 h-8 rounded-full inline-flex items-center justify-center bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant cursor-pointer"
+                    >
+                      <MaterialIcon name="close" size={16} />
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+        </div>
+      </section>
+    ) : null;
 
   return (
     <>
@@ -446,7 +810,15 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
         </section>
 
         {/* Dedicated USD BCV Calculation Card */}
+        {renderRemindersBanner()}
+
         {renderBCVCalculationCard()}
+
+        {/* Mis billeteras */}
+        {renderWalletsSection()}
+
+        {/* Deudas (Me deben / Debo) */}
+        {renderDebtsSection()}
 
         {/* Key Category Budgets */}
         <section
@@ -463,9 +835,9 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
             <button
               type="button"
               onClick={onNavigatePlanificacion}
-              className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:underline cursor-pointer"
+              className="font-label text-label-sm text-light-primary dark:text-dark-primary hover:underline cursor-pointer"
             >
-              Top categorías
+              Presupuestos y fijos →
             </button>
           </div>
 
@@ -473,25 +845,33 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
             {budgets.length === 0 ? (
               <div className="py-gutter-sm flex items-center justify-between gap-gutter-sm">
                 <span className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  Sin límites configurados este mes
+                  Sin presupuestos este mes
                 </span>
                 <button
                   type="button"
                   onClick={onNavigatePlanificacion}
                   className="px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-primary dark:text-dark-primary font-label text-label-sm whitespace-nowrap cursor-pointer"
                 >
-                  Crear límite
+                  Crear presupuesto
                 </button>
               </div>
             ) : (
               budgets.slice(0, 3).map((b) => {
                 const c = budgetColors(b.tone);
+                const isExceeded = b.spent > b.limit;
+                const realPct =
+                  b.limit > 0 ? Math.round((b.spent / b.limit) * 100) : 0;
+                const excess = Math.max(0, b.spent - b.limit);
                 return (
                   <div key={b.id} className="flex flex-col gap-gutter-xs">
                     <div className="flex items-center justify-between gap-gutter-sm">
                       <div className="flex items-center gap-gutter-sm min-w-0">
                         <span
-                          className={`w-8 h-8 shrink-0 rounded-full inline-flex items-center justify-center ${c.badge}`}
+                          className={`w-8 h-8 shrink-0 rounded-full inline-flex items-center justify-center ${
+                            isExceeded
+                              ? 'bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container'
+                              : c.badge
+                          }`}
                         >
                           <MaterialIcon name={b.icon} size={16} />
                         </span>
@@ -499,7 +879,13 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
                           {b.category}
                         </span>
                       </div>
-                      <span className="font-mono text-mono-md text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                      <span
+                        className={`font-mono text-mono-md tabular-nums ${
+                          isExceeded
+                            ? 'text-light-error dark:text-dark-error font-semibold'
+                            : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                        }`}
+                      >
                         {formatCurrency(
                           b.spent,
                           currency,
@@ -517,10 +903,29 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
                     </div>
                     <div className="w-full h-2 rounded-full bg-light-surface-container dark:bg-dark-surface-container overflow-hidden">
                       <div
-                        className={`h-full rounded-full transition-all duration-300 ${c.bar}`}
+                        className={`h-full rounded-full transition-all duration-300 ${
+                          isExceeded
+                            ? 'bg-light-error dark:bg-dark-error'
+                            : c.bar
+                        }`}
                         style={{ width: `${b.pct}%` }}
                       />
                     </div>
+                    {isExceeded && (
+                      <div className="flex items-center justify-between font-label text-label-sm text-light-error dark:text-dark-error tabular-nums">
+                        <span className="inline-flex items-center gap-1">
+                          <MaterialIcon name="error" size={14} />
+                          Excedido por{' '}
+                          {formatCurrency(
+                            excess,
+                            currency,
+                            hideAmounts,
+                            peekAmounts
+                          )}
+                        </span>
+                        <span>{realPct}%</span>
+                      </div>
+                    )}
                   </div>
                 );
               })
@@ -607,6 +1012,19 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
           )}
         </section>
 
+        {/* Visual Spending Analysis & Habits (Mobile) */}
+        <SpendingInsightsSection
+          period={period}
+          currency={currency}
+          hideAmounts={hideAmounts}
+          peekAmounts={peekAmounts}
+          bcvRate={bcvRate}
+          allTransactions={allTransactions}
+          periodTransactions={recentTransactions}
+          categories={categories}
+          onNavigateMovimientos={onNavigateMovimientos}
+        />
+
         {/* Due Bills */}
         <section
           aria-labelledby="mob-due-heading"
@@ -646,10 +1064,21 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
             ) : (
               dueBills.map((bill) => {
                 const isPaid = bill.paidPeriods.includes(period);
+                const urgency = getDueBillUrgency(bill, isPaid);
                 const iconCls =
-                  bill.tone === 'butter'
-                    ? 'bg-butter-bg dark:bg-dark-butter-bg text-butter-fg dark:text-dark-butter-fg'
-                    : 'bg-expense-bg dark:bg-dark-expense-bg text-expense-fg dark:text-dark-expense-fg';
+                  urgency.status === 'overdue'
+                    ? 'bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container'
+                    : bill.tone === 'butter' || urgency.status === 'soon'
+                      ? 'bg-butter-bg dark:bg-dark-butter-bg text-butter-fg dark:text-dark-butter-fg'
+                      : 'bg-expense-bg dark:bg-dark-expense-bg text-expense-fg dark:text-dark-expense-fg';
+                const subtitleCls =
+                  urgency.status === 'paid'
+                    ? 'text-income-fg dark:text-dark-income-fg'
+                    : urgency.status === 'overdue'
+                      ? 'text-light-error dark:text-dark-error font-semibold'
+                      : urgency.status === 'soon'
+                        ? 'text-butter-fg dark:text-dark-butter-fg font-medium'
+                        : 'text-light-on-surface-variant dark:text-dark-on-surface-variant';
                 return (
                   <div
                     key={bill.id}
@@ -665,12 +1094,12 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
                         <span className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">
                           {bill.name}
                         </span>
-                        <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                          {isPaid ? 'Pagado este mes' : bill.dueText}
+                        <span className={`font-label text-label-sm ${subtitleCls}`}>
+                          {urgency.label}
                         </span>
                       </div>
                     </div>
-                    <div className="flex items-center gap-gutter-sm shrink-0">
+                    <div className="flex items-center gap-gutter-xs shrink-0">
                       <span className="font-mono text-mono-md font-semibold text-light-on-surface dark:text-dark-on-surface tabular-nums">
                         {formatCurrency(
                           bill.amount,
@@ -679,6 +1108,16 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
                           peekAmounts
                         )}
                       </span>
+                      {(onUpdateDueBill || onDeleteDueBill) && (
+                        <button
+                          type="button"
+                          onClick={() => openEditBillModal(bill)}
+                          aria-label={`Editar ${bill.name}`}
+                          className="w-8 h-8 rounded-full inline-flex items-center justify-center bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high cursor-pointer"
+                        >
+                          <MaterialIcon name="edit" size={15} />
+                        </button>
+                      )}
                       <button
                         type="button"
                         disabled={isPaid}
@@ -686,9 +1125,11 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
                         className={`min-h-[36px] px-gutter-sm py-gutter-xs rounded-full font-label text-label-sm transition-colors whitespace-nowrap cursor-pointer disabled:cursor-default ${
                           isPaid
                             ? 'bg-income-bg dark:bg-dark-income-bg text-income-fg dark:text-dark-income-fg'
-                            : bill.tone === 'butter'
-                              ? 'bg-butter-bg dark:bg-dark-butter-bg text-butter-fg dark:text-dark-butter-fg hover:opacity-90'
-                              : 'bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high'
+                            : urgency.status === 'overdue'
+                              ? 'bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container'
+                              : bill.tone === 'butter' || urgency.status === 'soon'
+                                ? 'bg-butter-bg dark:bg-dark-butter-bg text-butter-fg dark:text-dark-butter-fg hover:opacity-90'
+                                : 'bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high'
                         }`}
                       >
                         {isPaid ? 'Pagado' : 'Pagar'}
@@ -825,8 +1266,17 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
             </div>
           </div>
 
+          {/* Reminders & Urgent Alerts */}
+          {renderRemindersBanner()}
+
           {/* Dedicated USD BCV Calculation Card */}
           {renderBCVCalculationCard()}
+
+          {/* Mis billeteras */}
+          {renderWalletsSection()}
+
+          {/* Deudas (Me deben / Debo) */}
+          {renderDebtsSection()}
 
           {/* Presupuestos clave */}
           <div className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-md">
@@ -837,9 +1287,9 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
               <button
                 type="button"
                 onClick={onNavigatePlanificacion}
-                className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:underline cursor-pointer"
+                className="font-label text-label-sm text-light-primary dark:text-dark-primary hover:underline cursor-pointer"
               >
-                Top categorías
+                Administrar →
               </button>
             </div>
 
@@ -847,25 +1297,33 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
               {budgets.length === 0 ? (
                 <div className="py-gutter-xs flex items-center justify-between gap-gutter-sm">
                   <span className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    Aún no has definido límites de gasto para este mes.
+                    Aún no has definido presupuestos para este mes.
                   </span>
                   <button
                     type="button"
                     onClick={onNavigatePlanificacion}
                     className="px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-primary dark:text-dark-primary font-label text-label-sm whitespace-nowrap cursor-pointer"
                   >
-                    Configurar límites
+                    Crear presupuesto
                   </button>
                 </div>
               ) : (
                 budgets.slice(0, 3).map((b) => {
                   const c = budgetColors(b.tone);
+                  const isExceeded = b.spent > b.limit;
+                  const realPct =
+                    b.limit > 0 ? Math.round((b.spent / b.limit) * 100) : 0;
+                  const excess = Math.max(0, b.spent - b.limit);
                   return (
                     <div key={b.id} className="flex flex-col gap-gutter-xs">
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-gutter-sm">
                           <span
-                            className={`w-7 h-7 rounded-full inline-flex items-center justify-center ${c.badge}`}
+                            className={`w-7 h-7 rounded-full inline-flex items-center justify-center ${
+                              isExceeded
+                                ? 'bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container'
+                                : c.badge
+                            }`}
                           >
                             <MaterialIcon name={b.icon} size={15} />
                           </span>
@@ -873,7 +1331,13 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
                             {b.category}
                           </span>
                         </div>
-                        <span className="font-mono text-mono-md text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                        <span
+                          className={`font-mono text-mono-md tabular-nums ${
+                            isExceeded
+                              ? 'text-light-error dark:text-dark-error font-semibold'
+                              : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                          }`}
+                        >
                           {formatCurrency(
                             b.spent,
                             currency,
@@ -891,10 +1355,29 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
                       </div>
                       <div className="w-full h-2 rounded-full bg-light-surface-container dark:bg-dark-surface-container overflow-hidden">
                         <div
-                          className={`h-full rounded-full transition-all duration-300 ${c.bar}`}
+                          className={`h-full rounded-full transition-all duration-300 ${
+                            isExceeded
+                              ? 'bg-light-error dark:bg-dark-error'
+                              : c.bar
+                          }`}
                           style={{ width: `${b.pct}%` }}
                         />
                       </div>
+                      {isExceeded && (
+                        <div className="flex items-center justify-between font-label text-label-sm text-light-error dark:text-dark-error tabular-nums">
+                          <span className="inline-flex items-center gap-1">
+                            <MaterialIcon name="error" size={14} />
+                            Excedido por{' '}
+                            {formatCurrency(
+                              excess,
+                              currency,
+                              hideAmounts,
+                              peekAmounts
+                            )}
+                          </span>
+                          <span>{realPct}%</span>
+                        </div>
+                      )}
                     </div>
                   );
                 })
@@ -993,6 +1476,7 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
             categories={categories}
             budgets={budgets}
             goals={goals}
+            wallets={wallets}
             onAddCategory={onAddCategory}
             onUpdateCategory={onUpdateCategory}
             onDeleteCategory={onDeleteCategory}
@@ -1109,10 +1593,21 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
               ) : (
                 dueBills.map((bill) => {
                   const isPaid = bill.paidPeriods.includes(period);
+                  const urgency = getDueBillUrgency(bill, isPaid);
                   const iconCls =
-                    bill.tone === 'butter'
-                      ? 'bg-butter-bg dark:bg-dark-butter-bg text-butter-fg dark:text-dark-butter-fg'
-                      : 'bg-expense-bg dark:bg-dark-expense-bg text-expense-fg dark:text-dark-expense-fg';
+                    urgency.status === 'overdue'
+                      ? 'bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container'
+                      : bill.tone === 'butter' || urgency.status === 'soon'
+                        ? 'bg-butter-bg dark:bg-dark-butter-bg text-butter-fg dark:text-dark-butter-fg'
+                        : 'bg-expense-bg dark:bg-dark-expense-bg text-expense-fg dark:text-dark-expense-fg';
+                  const subtitleCls =
+                    urgency.status === 'paid'
+                      ? 'text-income-fg dark:text-dark-income-fg'
+                      : urgency.status === 'overdue'
+                        ? 'text-light-error dark:text-dark-error font-semibold'
+                        : urgency.status === 'soon'
+                          ? 'text-butter-fg dark:text-dark-butter-fg font-medium'
+                          : 'text-light-on-surface-variant dark:text-dark-on-surface-variant';
                   return (
                     <div
                       key={bill.id}
@@ -1128,12 +1623,12 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
                           <span className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">
                             {bill.name}
                           </span>
-                          <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                            {isPaid ? 'Pagado este mes' : bill.dueText}
+                          <span className={`font-label text-label-sm ${subtitleCls}`}>
+                            {urgency.label}
                           </span>
                         </div>
                       </div>
-                      <div className="flex items-center gap-gutter-sm shrink-0">
+                      <div className="flex items-center gap-gutter-xs shrink-0">
                         <span className="font-mono text-mono-md font-semibold text-light-on-surface dark:text-dark-on-surface tabular-nums">
                           {formatCurrency(
                             bill.amount,
@@ -1142,6 +1637,16 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
                             peekAmounts
                           )}
                         </span>
+                        {(onUpdateDueBill || onDeleteDueBill) && (
+                          <button
+                            type="button"
+                            onClick={() => openEditBillModal(bill)}
+                            aria-label={`Editar ${bill.name}`}
+                            className="w-8 h-8 rounded-full inline-flex items-center justify-center bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high cursor-pointer"
+                          >
+                            <MaterialIcon name="edit" size={15} />
+                          </button>
+                        )}
                         <button
                           type="button"
                           disabled={isPaid}
@@ -1149,7 +1654,11 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
                           className={`px-gutter-sm py-gutter-xs rounded-full font-label text-label-sm transition-colors cursor-pointer disabled:cursor-default ${
                             isPaid
                               ? 'bg-income-bg dark:bg-dark-income-bg text-income-fg dark:text-dark-income-fg'
-                              : 'bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high'
+                              : urgency.status === 'overdue'
+                                ? 'bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container'
+                                : urgency.status === 'soon'
+                                  ? 'bg-butter-bg dark:bg-dark-butter-bg text-butter-fg dark:text-dark-butter-fg'
+                                  : 'bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high'
                           }`}
                         >
                           {isPaid ? 'Pagado' : 'Pagar'}
@@ -1164,11 +1673,29 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
         </div>
       </section>
 
-      {/* Modal: Agregar próximo vencimiento */}
+      {/* DESKTOP VIEW (>= lg): Visual Spending Analysis & Habits */}
+      <div className="hidden lg:block">
+        <SpendingInsightsSection
+          period={period}
+          currency={currency}
+          hideAmounts={hideAmounts}
+          peekAmounts={peekAmounts}
+          bcvRate={bcvRate}
+          allTransactions={allTransactions}
+          periodTransactions={recentTransactions}
+          categories={categories}
+          onNavigateMovimientos={onNavigateMovimientos}
+        />
+      </div>
+
+      {/* Modal: Agregar / Editar próximo vencimiento */}
       {isAddBillOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4"
-          onClick={() => setIsAddBillOpen(false)}
+          onClick={() => {
+            setEditingBill(null);
+            setIsAddBillOpen(false);
+          }}
         >
           <form
             onSubmit={handleConfirmAddBill}
@@ -1177,11 +1704,14 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
           >
             <div className="flex items-center justify-between">
               <h3 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
-                Nuevo vencimiento
+                {editingBill ? 'Editar vencimiento' : 'Nuevo vencimiento'}
               </h3>
               <button
                 type="button"
-                onClick={() => setIsAddBillOpen(false)}
+                onClick={() => {
+                  setEditingBill(null);
+                  setIsAddBillOpen(false);
+                }}
                 aria-label="Cerrar"
                 className="w-9 h-9 rounded-full inline-flex items-center justify-center bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high cursor-pointer"
               >
@@ -1226,14 +1756,16 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
             <div className="grid grid-cols-2 gap-gutter-sm">
               <label className="flex flex-col gap-gutter-xs">
                 <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  Fecha o aviso
+                  Día del mes (alerta)
                 </span>
                 <input
-                  type="text"
-                  value={billDueText}
-                  onChange={(e) => setBillDueText(e.target.value)}
-                  placeholder="Ej. Vence en 5 días"
-                  className="w-full px-gutter-md py-gutter-sm rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-md text-light-on-surface dark:text-dark-on-surface"
+                  type="number"
+                  min={1}
+                  max={31}
+                  value={billDueDay}
+                  onChange={(e) => setBillDueDay(e.target.value)}
+                  placeholder="Ej. 18"
+                  className="w-full px-gutter-md py-gutter-sm rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums"
                 />
               </label>
 
@@ -1258,6 +1790,19 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
               </label>
             </div>
 
+            <label className="flex flex-col gap-gutter-xs">
+              <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Nota o fecha de aviso (opcional)
+              </span>
+              <input
+                type="text"
+                value={billDueText}
+                onChange={(e) => setBillDueText(e.target.value)}
+                placeholder="Ej. Vence en 3 días, Día 18"
+                className="w-full px-gutter-md py-gutter-sm rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-md text-light-on-surface dark:text-dark-on-surface"
+              />
+            </label>
+
             {billError && (
               <div
                 role="alert"
@@ -1268,10 +1813,22 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
               </div>
             )}
 
-            <div className="flex items-center gap-gutter-sm pt-gutter-xs">
+            <div className="flex items-center gap-gutter-xs pt-gutter-xs">
+              {editingBill && onDeleteDueBill && (
+                <button
+                  type="button"
+                  onClick={handleDeleteEditingBill}
+                  className="min-h-[44px] px-gutter-md py-gutter-sm rounded-full bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container font-label text-label-lg cursor-pointer"
+                >
+                  Eliminar
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => setIsAddBillOpen(false)}
+                onClick={() => {
+                  setEditingBill(null);
+                  setIsAddBillOpen(false);
+                }}
                 className="flex-1 min-h-[44px] px-gutter-md py-gutter-sm rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface font-label text-label-lg cursor-pointer"
               >
                 Cancelar

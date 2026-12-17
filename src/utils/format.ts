@@ -1,4 +1,9 @@
-import { CurrencyCode, MovementType, Transaction } from '../types/ambar';
+import {
+  CurrencyCode,
+  InputCurrency,
+  MovementType,
+  Transaction,
+} from '../types/ambar';
 
 export const BS_PREFIX = 'Bs.';
 
@@ -51,6 +56,18 @@ export function formatCurrency(
   return `${sign}${BS_PREFIX} ${formatNumberVE(amount, hasDecimals ? 2 : 0)}`;
 }
 
+export function formatUSDAmount(
+  usd: number,
+  hideAmounts = false,
+  peek = false
+): string {
+  if (hideAmounts && !peek) {
+    return 'US$ •••••';
+  }
+  const sign = usd < 0 ? '-' : '';
+  return `${sign}US$ ${formatNumberVE(usd, 2)}`;
+}
+
 export function formatUSD(
   amountBs: number,
   bcvRate: number,
@@ -62,8 +79,44 @@ export function formatUSD(
   }
   if (!bcvRate || bcvRate <= 0) return 'US$ 0,00';
   const usd = amountBs / bcvRate;
-  const sign = usd < 0 ? '-' : '';
-  return `${sign}US$ ${formatNumberVE(usd, 2)}`;
+  return formatUSDAmount(usd, false, true);
+}
+
+export function formatWalletAmount(
+  amount: number,
+  currency: InputCurrency,
+  hideAmounts = false,
+  peek = false
+): string {
+  if (currency === 'USD') {
+    return formatUSDAmount(amount, hideAmounts, peek);
+  }
+  return formatCurrency(amount, 'VES', hideAmounts, peek);
+}
+
+export function getTransactionUSD(
+  tx: Pick<Transaction, 'amount' | 'usdAmount' | 'bcvRateAtTx'>,
+  fallbackBcvRate: number
+): number {
+  if (typeof tx.usdAmount === 'number' && Number.isFinite(tx.usdAmount)) {
+    return tx.usdAmount;
+  }
+  const rate =
+    tx.bcvRateAtTx && tx.bcvRateAtTx > 0 ? tx.bcvRateAtTx : fallbackBcvRate;
+  if (!rate || rate <= 0) return 0;
+  return Math.round((tx.amount / rate) * 100) / 100;
+}
+
+export function formatTransactionUSD(
+  tx: Pick<Transaction, 'amount' | 'usdAmount' | 'bcvRateAtTx'>,
+  fallbackBcvRate: number,
+  hideAmounts = false,
+  peek = false
+): string {
+  if (hideAmounts && !peek) {
+    return 'US$ •••••';
+  }
+  return formatUSDAmount(getTransactionUSD(tx, fallbackBcvRate), false, true);
 }
 
 export function formatBCVRate(rate: number): string {
@@ -233,7 +286,7 @@ export function transactionsToCSV(
         t.category,
         t.note,
         t.amount.toFixed(2),
-        bcvRate > 0 ? (t.amount / bcvRate).toFixed(2) : '0.00',
+        getTransactionUSD(t, bcvRate).toFixed(2),
         t.recurring ? 'Sí' : 'No',
       ]
         .map(escape)
@@ -241,3 +294,74 @@ export function transactionsToCSV(
     );
   return [headers.join(','), ...rows].join('\n');
 }
+
+export function getDueBillUrgency(
+  bill: { dueDay?: number; dueText: string },
+  isPaid: boolean,
+  todayDay = new Date().getDate()
+): {
+  status: 'paid' | 'overdue' | 'soon' | 'normal';
+  daysLeft: number | null;
+  label: string;
+} {
+  if (isPaid) {
+    return { status: 'paid', daysLeft: null, label: 'Pagado este mes' };
+  }
+
+  let daysLeft: number | null = null;
+  const text = bill.dueText.trim();
+
+  if (typeof bill.dueDay === 'number' && bill.dueDay >= 1 && bill.dueDay <= 31) {
+    daysLeft = bill.dueDay - todayDay;
+  } else if (/\bhoy\b/i.test(text)) {
+    daysLeft = 0;
+  } else if (/mañana/i.test(text)) {
+    daysLeft = 1;
+  } else {
+    const inDaysMatch = text.match(/(?:en|faltan)\s+(\d{1,2})\s+d[ií]a/i);
+    if (inDaysMatch) {
+      daysLeft = parseInt(inDaysMatch[1], 10);
+    } else {
+      const dayOfMonthMatch = text.match(/d[ií]a\s+(\d{1,2})/i);
+      if (dayOfMonthMatch) {
+        const parsedDay = parseInt(dayOfMonthMatch[1], 10);
+        if (parsedDay >= 1 && parsedDay <= 31) {
+          daysLeft = parsedDay - todayDay;
+        }
+      }
+    }
+  }
+
+  if (daysLeft === null) {
+    return { status: 'normal', daysLeft: null, label: text || 'Pendiente' };
+  }
+
+  if (daysLeft < 0) {
+    const ago = Math.abs(daysLeft);
+    return {
+      status: 'overdue',
+      daysLeft,
+      label: `Venció hace ${ago} ${ago === 1 ? 'día' : 'días'}`,
+    };
+  }
+
+  if (daysLeft === 0) {
+    return { status: 'overdue', daysLeft: 0, label: 'Vence hoy' };
+  }
+
+  if (daysLeft <= 3) {
+    return {
+      status: 'soon',
+      daysLeft,
+      label:
+        daysLeft === 1 ? 'Vence mañana' : `Faltan ${daysLeft} días`,
+    };
+  }
+
+  return {
+    status: 'normal',
+    daysLeft,
+    label: text || `Faltan ${daysLeft} días`,
+  };
+}
+

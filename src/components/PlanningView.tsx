@@ -1,11 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import {
   BudgetLimit,
+  CategoryItem,
   CurrencyCode,
   FixedMovement,
   MovementType,
   PeriodId,
-  SavingsGoal,
 } from '../types/ambar';
 import {
   formatCurrency,
@@ -24,22 +24,32 @@ interface PlanningViewProps {
   hideAmounts: boolean;
   darkMode: boolean;
   bcvRate: number;
-  goals: SavingsGoal[];
-  totalGoalsSaved: number;
+  categories: CategoryItem[];
   budgets: (BudgetLimit & { spent: number; pct: number })[];
   fixedMovements: FixedMovement[];
   onSelectPeriod: (period: PeriodId) => void;
   onToggleDarkMode: () => void;
   onNavigateResumen: () => void;
-  onNavigateAhorros?: () => void;
-  onContributeGoal: (goalId: string, amount: number) => void;
-  onAddGoal: (input: Omit<SavingsGoal, 'id'>) => void;
   onAddBudget: (input: Omit<BudgetLimit, 'id'>) => void;
+  onUpdateBudget: (
+    id: string,
+    patch: Partial<Pick<BudgetLimit, 'category' | 'limit' | 'icon'>>
+  ) => void;
+  onDeleteBudget: (id: string) => void;
   onAddFixed: (input: Omit<FixedMovement, 'id' | 'active'>) => void;
   onToggleFixed: (id: string) => void;
+  onConfirmFixed?: (id: string) => void;
+  onDismissFixed?: (id: string) => void;
+  onUpdateFixed?: (
+    id: string,
+    patch: Partial<
+      Pick<FixedMovement, 'name' | 'day' | 'amount' | 'type' | 'category' | 'icon'>
+    >
+  ) => void;
+  onDeleteFixed?: (id: string) => void;
 }
 
-type PlanTab = 'metas' | 'presupuestos' | 'fijos';
+type PlanTab = 'presupuestos' | 'fijos';
 
 export const PlanningView: React.FC<PlanningViewProps> = ({
   period,
@@ -47,42 +57,71 @@ export const PlanningView: React.FC<PlanningViewProps> = ({
   hideAmounts,
   darkMode,
   bcvRate,
-  goals,
-  totalGoalsSaved,
+  categories,
   budgets,
   fixedMovements,
   onSelectPeriod,
   onToggleDarkMode,
   onNavigateResumen,
-  onNavigateAhorros,
-  onContributeGoal,
-  onAddGoal,
   onAddBudget,
+  onUpdateBudget,
+  onDeleteBudget,
   onAddFixed,
   onToggleFixed,
+  onConfirmFixed,
+  onDismissFixed,
+  onUpdateFixed,
+  onDeleteFixed,
 }) => {
-  const [activeTab, setActiveTab] = useState<PlanTab>('metas');
-  const [contributingGoal, setContributingGoal] = useState<SavingsGoal | null>(
-    null
-  );
-  const [contribAmountStr, setContribAmountStr] = useState('0');
-  const [contribError, setContribError] = useState<string | null>(null);
-
+  const [activeTab, setActiveTab] = useState<PlanTab>('presupuestos');
   const [createModalKind, setCreateModalKind] = useState<PlanTab | null>(null);
-  const [newTitle, setNewTitle] = useState('');
+  const [selectedBudgetCategory, setSelectedBudgetCategory] = useState('');
+  const [newFixedName, setNewFixedName] = useState('');
   const [newAmountStr, setNewAmountStr] = useState('0');
   const [newFixedDay, setNewFixedDay] = useState('10');
   const [newFixedType, setNewFixedType] = useState<MovementType>('gasto');
   const [createError, setCreateError] = useState<string | null>(null);
 
+  const [editingBudget, setEditingBudget] = useState<
+    (BudgetLimit & { spent: number; pct: number }) | null
+  >(null);
+  const [editLimitStr, setEditLimitStr] = useState('0');
+  const [editError, setEditError] = useState<string | null>(null);
+
+  const [editingFixed, setEditingFixed] = useState<FixedMovement | null>(null);
+  const [editFixedName, setEditFixedName] = useState('');
+  const [editFixedAmountStr, setEditFixedAmountStr] = useState('0');
+  const [editFixedDay, setEditFixedDay] = useState('10');
+  const [editFixedType, setEditFixedType] = useState<MovementType>('gasto');
+  const [editFixedError, setEditFixedError] = useState<string | null>(null);
+
+  const expenseCategories = useMemo(
+    () => categories.filter((c) => c.type === 'gasto'),
+    [categories]
+  );
+
+  const existingBudgetKeys = useMemo(
+    () => new Set(budgets.map((b) => b.category.trim().toLowerCase())),
+    [budgets]
+  );
+
+  const availableBudgetCategories = useMemo(
+    () =>
+      expenseCategories.filter(
+        (c) => !existingBudgetKeys.has(c.name.trim().toLowerCase())
+      ),
+    [expenseCategories, existingBudgetKeys]
+  );
+
   const budgetTotals = useMemo(() => {
     const totalLimit = budgets.reduce((s, b) => s + b.limit, 0);
     const totalSpent = budgets.reduce((s, b) => s + b.spent, 0);
-    const pct =
-      totalLimit > 0
-        ? Math.min(100, Math.round((totalSpent / totalLimit) * 100))
-        : 0;
-    return { totalLimit, totalSpent, pct };
+    const realPct =
+      totalLimit > 0 ? Math.round((totalSpent / totalLimit) * 100) : 0;
+    const barPct = Math.min(100, realPct);
+    const exceeded = totalLimit > 0 && totalSpent > totalLimit;
+    const exceededCount = budgets.filter((b) => b.spent > b.limit).length;
+    return { totalLimit, totalSpent, realPct, barPct, exceeded, exceededCount };
   }, [budgets]);
 
   const fixedSummary = useMemo(() => {
@@ -95,12 +134,23 @@ export const PlanningView: React.FC<PlanningViewProps> = ({
     return { activeCount: active.length, net };
   }, [fixedMovements]);
 
+  const todayDay = new Date().getDate();
+  const dueFixedToday = useMemo(
+    () =>
+      fixedMovements.filter(
+        (f) =>
+          f.active &&
+          todayDay >= f.day &&
+          !f.confirmedPeriods?.includes(period) &&
+          !f.dismissedPeriods?.includes(period)
+      ),
+    [fixedMovements, period, todayDay]
+  );
+
   const ctaLabel =
-    activeTab === 'metas'
-      ? 'Crear nueva alcancía'
-      : activeTab === 'presupuestos'
-        ? 'Agregar límite'
-        : 'Nuevo movimiento fijo';
+    activeTab === 'presupuestos'
+      ? 'Nuevo presupuesto'
+      : 'Nuevo movimiento fijo';
 
   const normalizeInputAmount = (raw: string): string => {
     const cleaned = raw.replace(/\./g, '').replace(/[^\d,]/g, '');
@@ -118,34 +168,54 @@ export const PlanningView: React.FC<PlanningViewProps> = ({
     return formatNumberVE(num, 0);
   };
 
-  const handleConfirmContribution = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!contributingGoal) return;
-    const amt = parseFormattedAmount(contribAmountStr);
-    if (amt <= 0) {
-      setContribError('Ingresa un monto mayor a 0');
-      return;
-    }
-    setContribError(null);
-    onContributeGoal(contributingGoal.id, amt);
-    setContributingGoal(null);
-    setContribAmountStr('0');
-  };
-
   const openCreateModal = (kind: PlanTab) => {
     setCreateModalKind(kind);
-    setNewTitle('');
+    setSelectedBudgetCategory(availableBudgetCategories[0]?.name || '');
+    setNewFixedName('');
     setNewAmountStr('0');
     setNewFixedDay('10');
     setNewFixedType('gasto');
     setCreateError(null);
   };
 
+  const switchCreateModalKind = (kind: PlanTab) => {
+    setCreateModalKind(kind);
+    setCreateError(null);
+    if (kind === 'presupuestos' && !selectedBudgetCategory) {
+      setSelectedBudgetCategory(availableBudgetCategories[0]?.name || '');
+    }
+  };
+
   const handleConfirmCreate = (e: React.FormEvent) => {
     e.preventDefault();
-    const amount = parseFormattedAmount(newAmountStr);
-    const label = newTitle.trim();
     if (!createModalKind) return;
+    const amount = parseFormattedAmount(newAmountStr);
+
+    if (createModalKind === 'presupuestos') {
+      const chosenName = selectedBudgetCategory.trim();
+      if (!chosenName) {
+        setCreateError('Selecciona una categoría de gasto');
+        return;
+      }
+      if (amount <= 0) {
+        setCreateError('Ingresa un monto mayor a 0');
+        return;
+      }
+      const matchedCat = expenseCategories.find(
+        (c) => c.name.trim().toLowerCase() === chosenName.toLowerCase()
+      );
+      const tones: BudgetLimit['tone'][] = ['expense', 'butter', 'income'];
+      onAddBudget({
+        category: matchedCat?.name || chosenName,
+        limit: amount,
+        icon: matchedCat?.icon || getCategoryIcon(chosenName, 'gasto'),
+        tone: tones[budgets.length % tones.length],
+      });
+      setCreateModalKind(null);
+      return;
+    }
+
+    const label = newFixedName.trim();
     if (!label) {
       setCreateError('Ingresa un nombre válido');
       return;
@@ -155,38 +225,85 @@ export const PlanningView: React.FC<PlanningViewProps> = ({
       return;
     }
     setCreateError(null);
-
-    if (createModalKind === 'metas') {
-      onAddGoal({
-        name: label,
-        saved: 0,
-        target: amount,
-        icon: getCategoryIcon(label, 'ahorro'),
-        tone: goals.length % 2 === 0 ? 'saving' : 'butter',
-      });
-    } else if (createModalKind === 'presupuestos') {
-      const tones: BudgetLimit['tone'][] = ['expense', 'butter', 'income'];
-      onAddBudget({
-        category: label,
-        limit: amount,
-        icon: getCategoryIcon(label, 'gasto'),
-        tone: tones[budgets.length % tones.length],
-      });
-    } else {
-      const dayNum = Math.min(
-        28,
-        Math.max(1, parseInt(newFixedDay, 10) || 1)
-      );
-      onAddFixed({
-        name: label,
-        day: dayNum,
-        amount,
-        type: newFixedType,
-        category: label,
-        icon: getCategoryIcon(label, newFixedType),
-      });
-    }
+    const dayNum = Math.min(28, Math.max(1, parseInt(newFixedDay, 10) || 1));
+    onAddFixed({
+      name: label,
+      day: dayNum,
+      amount,
+      type: newFixedType,
+      category: label,
+      icon: getCategoryIcon(label, newFixedType),
+    });
     setCreateModalKind(null);
+  };
+
+  const openEditBudgetModal = (
+    b: BudgetLimit & { spent: number; pct: number }
+  ) => {
+    setEditingBudget(b);
+    setEditLimitStr(formatNumberVE(b.limit, b.limit % 1 === 0 ? 0 : 2));
+    setEditError(null);
+  };
+
+  const handleConfirmEditBudget = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingBudget) return;
+    const limit = parseFormattedAmount(editLimitStr);
+    if (limit <= 0) {
+      setEditError('Ingresa un monto mayor a 0');
+      return;
+    }
+    setEditError(null);
+    onUpdateBudget(editingBudget.id, { limit });
+    setEditingBudget(null);
+  };
+
+  const handleDeleteEditingBudget = () => {
+    if (!editingBudget) return;
+    onDeleteBudget(editingBudget.id);
+    setEditingBudget(null);
+  };
+
+  const openEditFixedModal = (f: FixedMovement) => {
+    setEditingFixed(f);
+    setEditFixedName(f.name);
+    setEditFixedAmountStr(
+      formatNumberVE(f.amount, f.amount % 1 === 0 ? 0 : 2)
+    );
+    setEditFixedDay(String(f.day));
+    setEditFixedType(f.type);
+    setEditFixedError(null);
+  };
+
+  const handleConfirmEditFixed = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingFixed || !onUpdateFixed) return;
+    const cleanName = editFixedName.trim();
+    const amount = parseFormattedAmount(editFixedAmountStr);
+    if (!cleanName) {
+      setEditFixedError('Ingresa un nombre válido');
+      return;
+    }
+    if (amount <= 0) {
+      setEditFixedError('Ingresa un monto mayor a 0');
+      return;
+    }
+    const dayNum = Math.min(28, Math.max(1, parseInt(editFixedDay, 10) || 1));
+    setEditFixedError(null);
+    onUpdateFixed(editingFixed.id, {
+      name: cleanName,
+      category: cleanName,
+      amount,
+      day: dayNum,
+      type: editFixedType,
+    });
+    setEditingFixed(null);
+  };
+
+  const handleDeleteEditingFixed = () => {
+    if (!editingFixed || !onDeleteFixed) return;
+    onDeleteFixed(editingFixed.id);
+    setEditingFixed(null);
   };
 
   const budgetBarTone = (tone: BudgetLimit['tone']) => {
@@ -209,6 +326,100 @@ export const PlanningView: React.FC<PlanningViewProps> = ({
         'bg-expense-bg dark:bg-dark-expense-bg text-expense-fg dark:text-dark-expense-fg',
       bar: 'bg-light-secondary-container dark:bg-dark-secondary-container',
     };
+  };
+
+  const renderBudgetCard = (
+    b: BudgetLimit & { spent: number; pct: number },
+    compact = false
+  ) => {
+    const c = budgetBarTone(b.tone);
+    const isExceeded = b.spent > b.limit;
+    const realPct = b.limit > 0 ? Math.round((b.spent / b.limit) * 100) : 0;
+    const remaining = Math.max(0, b.limit - b.spent);
+    const excess = Math.max(0, b.spent - b.limit);
+
+    return (
+      <div
+        key={b.id}
+        className={
+          compact
+            ? 'p-gutter-md flex flex-col gap-gutter-xs'
+            : `rounded-lg border p-gutter-md flex flex-col gap-gutter-sm ${
+                isExceeded
+                  ? 'bg-light-error-container/25 dark:bg-dark-error-container/20 border-light-error/30 dark:border-dark-error/30'
+                  : 'bg-light-surface-container-low dark:bg-dark-surface-container border-light-outline-variant dark:border-dark-outline-variant'
+              }`
+        }
+      >
+        <div className="flex items-center justify-between gap-gutter-sm">
+          <div className="flex items-center gap-gutter-sm min-w-0">
+            <span
+              className={`w-9 h-9 shrink-0 rounded-full inline-flex items-center justify-center ${
+                isExceeded
+                  ? 'bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container'
+                  : c.badge
+              }`}
+            >
+              <MaterialIcon name={b.icon} size={18} />
+            </span>
+            <div className="flex flex-col min-w-0">
+              <span className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">
+                {b.category}
+              </span>
+              {isExceeded ? (
+                <span className="inline-flex items-center gap-1 font-label text-label-sm text-light-error dark:text-dark-error tabular-nums">
+                  <MaterialIcon name="error" size={14} />
+                  <span>
+                    Excedido por{' '}
+                    {formatCurrency(excess, currency, hideAmounts)}
+                  </span>
+                </span>
+              ) : (
+                <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                  Disponible: {formatCurrency(remaining, currency, hideAmounts)}
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-gutter-xs shrink-0">
+            <span
+              className={`px-gutter-sm py-0.5 rounded-full font-label text-label-sm tabular-nums ${
+                isExceeded
+                  ? 'bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container'
+                  : c.badge
+              }`}
+            >
+              {realPct}%
+            </span>
+            <button
+              type="button"
+              onClick={() => openEditBudgetModal(b)}
+              aria-label={`Editar presupuesto de ${b.category}`}
+              className="w-8 h-8 rounded-full inline-flex items-center justify-center bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high cursor-pointer"
+            >
+              <MaterialIcon name="edit" size={16} />
+            </button>
+          </div>
+        </div>
+
+        <div className="w-full h-2.5 rounded-full bg-light-surface-container-highest dark:bg-dark-surface-container-highest overflow-hidden">
+          <div
+            className={`h-full rounded-full transition-all duration-300 ${
+              isExceeded ? 'bg-light-error dark:bg-dark-error' : c.bar
+            }`}
+            style={{ width: `${b.pct}%` }}
+          />
+        </div>
+
+        <div className="flex items-center justify-between font-mono text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+          <span>
+            Gastado: {formatCurrency(b.spent, currency, hideAmounts)}
+          </span>
+          <span>Tope: {formatCurrency(b.limit, currency, hideAmounts)}</span>
+        </div>
+      </div>
+    );
   };
 
   return (
@@ -256,25 +467,12 @@ export const PlanningView: React.FC<PlanningViewProps> = ({
             </div>
           </header>
 
-          {/* Segmented Section Tabs */}
+          {/* Segmented Section Tabs: Presupuestos | Fijos */}
           <div
             role="tablist"
             aria-label="Secciones de planificación"
-            className="grid grid-cols-3 gap-gutter-xs p-gutter-xs rounded-full bg-light-surface-container-high dark:bg-dark-surface-container"
+            className="grid grid-cols-2 gap-gutter-xs p-gutter-xs rounded-full bg-light-surface-container-high dark:bg-dark-surface-container"
           >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'metas'}
-              onClick={() => setActiveTab('metas')}
-              className={`py-gutter-sm px-gutter-sm rounded-full font-label text-label-lg transition-colors duration-state-change whitespace-nowrap cursor-pointer ${
-                activeTab === 'metas'
-                  ? 'bg-saving-bg dark:bg-dark-saving-bg text-saving-fg dark:text-dark-saving-fg'
-                  : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
-              }`}
-            >
-              Alcancías
-            </button>
             <button
               type="button"
               role="tab"
@@ -286,7 +484,7 @@ export const PlanningView: React.FC<PlanningViewProps> = ({
                   : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
               }`}
             >
-              Límites
+              Presupuestos
             </button>
             <button
               type="button"
@@ -303,149 +501,19 @@ export const PlanningView: React.FC<PlanningViewProps> = ({
             </button>
           </div>
 
-          {/* Panel 1: Alcancías */}
-          {activeTab === 'metas' && (
-            <div className="flex flex-col gap-gutter-md">
-              <div className="rounded-lg bg-saving-bg dark:bg-dark-saving-bg text-saving-fg dark:text-dark-saving-fg p-gutter-md flex items-center justify-between gap-gutter-sm">
-                <div className="flex flex-col gap-gutter-xs">
-                  <span className="font-label text-label-sm">
-                    Total en alcancías y ahorros
-                  </span>
-                  <span className="font-headline text-headline-lg tabular-nums">
-                    {formatCurrency(totalGoalsSaved, currency, hideAmounts)}
-                  </span>
-                  <span className="font-mono text-label-sm opacity-85 tabular-nums">
-                    ≈ {formatUSD(totalGoalsSaved, bcvRate, hideAmounts)} (BCV)
-                  </span>
-                </div>
-                <span className="w-11 h-11 shrink-0 rounded-full bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-saving-fg dark:text-dark-saving-fg inline-flex items-center justify-center">
-                  <MaterialIcon name="savings" size={22} />
-                </span>
-              </div>
-
-              {onNavigateAhorros && (
-                <button
-                  type="button"
-                  onClick={onNavigateAhorros}
-                  className="w-full min-h-[44px] px-gutter-md py-gutter-sm rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-gutter-sm hover:bg-light-surface-container dark:hover:bg-dark-surface-container transition-colors cursor-pointer"
-                >
-                  <div className="flex items-center gap-gutter-sm min-w-0">
-                    <MaterialIcon
-                      name="donut_large"
-                      size={18}
-                      className="text-saving-fg dark:text-dark-saving-fg"
-                    />
-                    <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface truncate">
-                      Ver en qué estoy ahorrando
-                    </span>
-                  </div>
-                  <MaterialIcon
-                    name="chevron_right"
-                    size={20}
-                    className="text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0"
-                  />
-                </button>
-              )}
-
-              <div className="flex flex-col gap-gutter-sm">
-                {goals.length === 0 ? (
-                  <div className="rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-lg flex flex-col items-center text-center gap-gutter-xs">
-                    <MaterialIcon
-                      name="savings"
-                      size={28}
-                      className="text-light-on-surface-variant dark:text-dark-on-surface-variant"
-                    />
-                    <span className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
-                      Sin alcancías creadas
-                    </span>
-                    <span className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                      Crea tu primera meta de ahorro para hacerle seguimiento en Bs. y USD.
-                    </span>
-                  </div>
-                ) : (
-                  goals.map((g) => {
-                    const pct =
-                      g.target > 0
-                        ? Math.min(100, Math.round((g.saved / g.target) * 100))
-                        : 0;
-                    const missing = Math.max(0, g.target - g.saved);
-                    const badgeCls =
-                      g.tone === 'saving'
-                        ? 'bg-saving-bg dark:bg-dark-saving-bg text-saving-fg dark:text-dark-saving-fg'
-                        : 'bg-butter-bg dark:bg-dark-butter-bg text-butter-fg dark:text-dark-butter-fg';
-                    const barCls =
-                      g.tone === 'saving'
-                        ? 'bg-light-primary-container dark:bg-dark-primary-container'
-                        : 'bg-light-tertiary-container dark:bg-dark-tertiary-container';
-
-                    return (
-                      <div
-                        key={g.id}
-                        className="rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm"
-                      >
-                        <div className="flex items-center justify-between gap-gutter-sm">
-                          <div className="flex items-center gap-gutter-sm min-w-0">
-                            <span
-                              className={`w-9 h-9 shrink-0 rounded-full inline-flex items-center justify-center ${badgeCls}`}
-                            >
-                              <MaterialIcon name={g.icon} size={18} />
-                            </span>
-                            <div className="flex flex-col min-w-0">
-                              <span className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
-                                {g.name}
-                              </span>
-                              <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
-                                Faltan{' '}
-                                {formatCurrency(missing, currency, hideAmounts)}
-                              </span>
-                            </div>
-                          </div>
-                          <span
-                            className={`px-gutter-sm py-gutter-xs rounded-full font-label text-label-sm tabular-nums ${badgeCls}`}
-                          >
-                            {pct}%
-                          </span>
-                        </div>
-
-                        <div className="w-full h-2.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container overflow-hidden">
-                          <div
-                            className={`h-full rounded-full transition-all duration-300 ${barCls}`}
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
-
-                        <div className="flex items-center justify-between">
-                          <span className="font-mono text-mono-md text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
-                            {formatCurrency(g.saved, currency, hideAmounts)} /{' '}
-                            {formatCurrency(g.target, currency, hideAmounts)}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setContributingGoal(g);
-                              setContribAmountStr('0');
-                              setContribError(null);
-                            }}
-                            className="min-h-[36px] px-gutter-md py-gutter-xs rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface font-label text-label-sm hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high cursor-pointer"
-                          >
-                            + Aportar
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* Panel 2: Límites */}
+          {/* Panel 1: Presupuestos */}
           {activeTab === 'presupuestos' && (
             <div className="flex flex-col gap-gutter-md">
-              <div className="rounded-lg bg-expense-bg dark:bg-dark-expense-bg text-expense-fg dark:text-dark-expense-fg p-gutter-md flex items-center justify-between gap-gutter-sm">
+              <div
+                className={`rounded-lg p-gutter-md flex items-center justify-between gap-gutter-sm ${
+                  budgetTotals.exceeded
+                    ? 'bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container'
+                    : 'bg-expense-bg dark:bg-dark-expense-bg text-expense-fg dark:text-dark-expense-fg'
+                }`}
+              >
                 <div className="flex flex-col gap-gutter-xs">
                   <span className="font-label text-label-sm">
-                    Tope mensual definido
+                    Presupuestos del mes
                   </span>
                   <span className="font-headline text-headline-lg tabular-nums">
                     {formatCurrency(
@@ -454,10 +522,32 @@ export const PlanningView: React.FC<PlanningViewProps> = ({
                       hideAmounts
                     )}
                   </span>
+                  <span className="font-mono text-label-sm opacity-85 tabular-nums">
+                    Gastado:{' '}
+                    {formatCurrency(
+                      budgetTotals.totalSpent,
+                      currency,
+                      hideAmounts
+                    )}
+                  </span>
                 </div>
-                <span className="font-label text-label-sm px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-expense-fg dark:text-dark-expense-fg tabular-nums">
-                  {budgetTotals.pct}% usado
-                </span>
+                <div className="flex flex-col items-end gap-1 shrink-0">
+                  <span
+                    className={`font-label text-label-sm px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container-lowest dark:bg-dark-surface-container-low tabular-nums ${
+                      budgetTotals.exceeded
+                        ? 'text-light-error dark:text-dark-error'
+                        : 'text-expense-fg dark:text-dark-expense-fg'
+                    }`}
+                  >
+                    {budgetTotals.realPct}% usado
+                  </span>
+                  {budgetTotals.exceededCount > 0 && (
+                    <span className="font-label text-label-sm text-light-error dark:text-dark-error">
+                      {budgetTotals.exceededCount} excedido
+                      {budgetTotals.exceededCount > 1 ? 's' : ''}
+                    </span>
+                  )}
+                </div>
               </div>
 
               <div className="rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
@@ -469,51 +559,20 @@ export const PlanningView: React.FC<PlanningViewProps> = ({
                       className="text-light-on-surface-variant dark:text-dark-on-surface-variant"
                     />
                     <span className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
-                      Sin límites definidos
+                      Sin presupuestos definidos
                     </span>
                     <span className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                      Define topes mensuales por categoría usando el botón inferior.
+                      Elige una categoría de gasto y fija cuánto quieres gastar como máximo al mes.
                     </span>
                   </div>
                 ) : (
-                  budgets.map((b) => {
-                    const c = budgetBarTone(b.tone);
-                    return (
-                      <div
-                        key={b.id}
-                        className="p-gutter-md flex flex-col gap-gutter-xs"
-                      >
-                        <div className="flex items-center justify-between gap-gutter-sm">
-                          <div className="flex items-center gap-gutter-sm min-w-0">
-                            <span
-                              className={`w-8 h-8 shrink-0 rounded-full inline-flex items-center justify-center ${c.badge}`}
-                            >
-                              <MaterialIcon name={b.icon} size={16} />
-                            </span>
-                            <span className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">
-                              {b.category}
-                            </span>
-                          </div>
-                          <span className="font-mono text-mono-md text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
-                            {formatCurrency(b.spent, currency, hideAmounts)} /{' '}
-                            {formatCurrency(b.limit, currency, hideAmounts)}
-                          </span>
-                        </div>
-                        <div className="w-full h-2 rounded-full bg-light-surface-container dark:bg-dark-surface-container overflow-hidden">
-                          <div
-                            className={`h-full rounded-full transition-all duration-300 ${c.bar}`}
-                            style={{ width: `${b.pct}%` }}
-                          />
-                        </div>
-                      </div>
-                    );
-                  })
+                  budgets.map((b) => renderBudgetCard(b, true))
                 )}
               </div>
             </div>
           )}
 
-          {/* Panel 3: Fijos */}
+          {/* Panel 2: Fijos */}
           {activeTab === 'fijos' && (
             <div className="flex flex-col gap-gutter-md">
               <div className="rounded-lg bg-income-bg dark:bg-dark-income-bg text-income-fg dark:text-dark-income-fg p-gutter-md flex items-center justify-between gap-gutter-sm">
@@ -530,6 +589,59 @@ export const PlanningView: React.FC<PlanningViewProps> = ({
                   {fixedSummary.activeCount} activos
                 </span>
               </div>
+
+              {dueFixedToday.length > 0 && onConfirmFixed && (
+                <div className="rounded-lg bg-butter-bg dark:bg-dark-butter-bg text-butter-fg dark:text-dark-butter-fg p-gutter-md flex flex-col gap-gutter-sm">
+                  <div className="flex items-center gap-gutter-xs">
+                    <MaterialIcon name="notifications_active" size={18} />
+                    <span className="font-label text-label-lg">
+                      ¿Registrar hoy? ({dueFixedToday.length})
+                    </span>
+                  </div>
+                  <div className="flex flex-col gap-gutter-xs">
+                    {dueFixedToday.map((item) => (
+                      <div
+                        key={item.id}
+                        className="rounded-md bg-light-surface-container-lowest/80 dark:bg-dark-surface-container-low/80 text-light-on-surface dark:text-dark-on-surface px-gutter-sm py-gutter-xs flex items-center justify-between gap-gutter-sm"
+                      >
+                        <div className="flex flex-col min-w-0">
+                          <span className="font-title text-title-md truncate">
+                            {item.name}
+                          </span>
+                          <span className="font-mono text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                            Día {item.day} ·{' '}
+                            {formatSignedMovement(
+                              item.amount,
+                              item.type,
+                              currency,
+                              hideAmounts
+                            )}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => onConfirmFixed(item.id)}
+                            className="min-h-[34px] px-gutter-sm py-1 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm whitespace-nowrap cursor-pointer"
+                          >
+                            Registrar hoy
+                          </button>
+                          {onDismissFixed && (
+                            <button
+                              type="button"
+                              onClick={() => onDismissFixed(item.id)}
+                              aria-label={`Omitir ${item.name} este mes`}
+                              className="w-8 h-8 rounded-full inline-flex items-center justify-center bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant cursor-pointer"
+                            >
+                              <MaterialIcon name="close" size={16} />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               <div className="rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
                 {fixedMovements.length === 0 ? (
@@ -548,6 +660,10 @@ export const PlanningView: React.FC<PlanningViewProps> = ({
                   </div>
                 ) : (
                   fixedMovements.map((item) => {
+                    const isConfirmed =
+                      !!item.confirmedPeriods?.includes(period);
+                    const isDueToday =
+                      item.active && !isConfirmed && todayDay >= item.day;
                     const iconCls =
                       item.type === 'ingreso'
                         ? 'bg-income-bg dark:bg-dark-income-bg text-income-fg dark:text-dark-income-fg'
@@ -558,7 +674,9 @@ export const PlanningView: React.FC<PlanningViewProps> = ({
                     return (
                       <div
                         key={item.id}
-                        className="p-gutter-md flex items-center justify-between gap-gutter-sm"
+                        className={`p-gutter-md flex items-center justify-between gap-gutter-sm ${
+                          item.active ? '' : 'opacity-60'
+                        }`}
                       >
                         <div className="flex items-center gap-gutter-sm min-w-0">
                           <span
@@ -579,28 +697,58 @@ export const PlanningView: React.FC<PlanningViewProps> = ({
                                 hideAmounts
                               )}
                             </span>
+                            {isConfirmed ? (
+                              <span className="font-label text-[11px] text-income-fg dark:text-dark-income-fg">
+                                Registrado en {period}
+                              </span>
+                            ) : isDueToday ? (
+                              <span className="font-label text-[11px] text-butter-fg dark:text-dark-butter-fg">
+                                Pendiente de confirmar
+                              </span>
+                            ) : null}
                           </div>
                         </div>
-                        <button
-                          type="button"
-                          role="switch"
-                          aria-checked={item.active}
-                          aria-label={`Activar ${item.name}`}
-                          onClick={() => onToggleFixed(item.id)}
-                          className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-state-change cursor-pointer ${
-                            item.active
-                              ? 'bg-light-primary dark:bg-dark-primary'
-                              : 'bg-light-surface-container-highest dark:bg-dark-surface-container-highest'
-                          }`}
-                        >
-                          <span
-                            className={`inline-block h-4 w-4 rounded-full transition-transform duration-state-change ${
+                        <div className="flex items-center gap-gutter-xs shrink-0">
+                          {onConfirmFixed && item.active && !isConfirmed && (
+                            <button
+                              type="button"
+                              onClick={() => onConfirmFixed(item.id)}
+                              className="min-h-[32px] px-gutter-sm py-1 rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-primary dark:text-dark-primary font-label text-label-sm hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high whitespace-nowrap cursor-pointer"
+                            >
+                              Registrar
+                            </button>
+                          )}
+                          {(onUpdateFixed || onDeleteFixed) && (
+                            <button
+                              type="button"
+                              onClick={() => openEditFixedModal(item)}
+                              aria-label={`Editar ${item.name}`}
+                              className="w-8 h-8 rounded-full inline-flex items-center justify-center bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high cursor-pointer"
+                            >
+                              <MaterialIcon name="edit" size={15} />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={item.active}
+                            aria-label={`Activar ${item.name}`}
+                            onClick={() => onToggleFixed(item.id)}
+                            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-state-change cursor-pointer ${
                               item.active
-                                ? 'translate-x-6 bg-light-on-primary dark:bg-dark-on-primary'
-                                : 'translate-x-1 bg-light-on-surface-variant dark:bg-dark-on-surface-variant'
+                                ? 'bg-light-primary dark:bg-dark-primary'
+                                : 'bg-light-surface-container-highest dark:bg-dark-surface-container-highest'
                             }`}
-                          />
-                        </button>
+                          >
+                            <span
+                              className={`inline-block h-4 w-4 rounded-full transition-transform duration-state-change ${
+                                item.active
+                                  ? 'translate-x-6 bg-light-on-primary dark:bg-dark-on-primary'
+                                  : 'translate-x-1 bg-light-on-surface-variant dark:bg-dark-on-surface-variant'
+                              }`}
+                            />
+                          </button>
+                        </div>
                       </div>
                     );
                   })
@@ -628,46 +776,35 @@ export const PlanningView: React.FC<PlanningViewProps> = ({
         <header className="flex items-center justify-between gap-gutter-md">
           <div className="flex flex-col gap-gutter-xs">
             <h1 className="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">
-              Metas, límites y fijos
+              Presupuestos y movimientos fijos
             </h1>
             <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Planificación financiera · {period}
+              Control mensual · {period}
             </span>
           </div>
           <button
             type="button"
-            onClick={() => openCreateModal('metas')}
+            onClick={() => openCreateModal('presupuestos')}
             className="min-h-[44px] inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg hover:bg-light-primary-container dark:hover:bg-dark-primary-container dark:hover:text-dark-on-primary-container transition-colors cursor-pointer"
           >
             <MaterialIcon name="add" size={18} />
-            <span>Nuevo</span>
+            <span>Nuevo presupuesto</span>
           </button>
         </header>
 
-        {/* Desktop Summary Strip */}
-        <div className="grid grid-cols-3 gap-gutter-md">
-          <div className="rounded-xl bg-saving-bg dark:bg-dark-saving-bg text-saving-fg dark:text-dark-saving-fg p-gutter-md flex items-center justify-between gap-gutter-sm">
-            <div className="flex flex-col gap-gutter-xs min-w-0">
-              <span className="font-label text-label-sm">
-                Total en alcancías
-              </span>
-              <span className="font-headline text-headline-lg tabular-nums truncate">
-                {formatCurrency(totalGoalsSaved, currency, hideAmounts)}
-              </span>
-              <span className="font-mono text-label-sm opacity-85 tabular-nums">
-                ≈ {formatUSD(totalGoalsSaved, bcvRate, hideAmounts)} (BCV)
-              </span>
-            </div>
-            <span className="w-11 h-11 shrink-0 rounded-full bg-light-surface-container-lowest/80 dark:bg-dark-surface-container-low/80 text-saving-fg dark:text-dark-saving-fg inline-flex items-center justify-center">
-              <MaterialIcon name="savings" size={22} />
-            </span>
-          </div>
-
-          <div className="rounded-xl bg-expense-bg dark:bg-dark-expense-bg text-expense-fg dark:text-dark-expense-fg p-gutter-md flex flex-col justify-between gap-gutter-xs">
+        {/* Desktop Summary Strip: 2 Columns */}
+        <div className="grid grid-cols-2 gap-gutter-md">
+          <div
+            className={`rounded-xl p-gutter-md flex flex-col justify-between gap-gutter-xs ${
+              budgetTotals.exceeded
+                ? 'bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container'
+                : 'bg-expense-bg dark:bg-dark-expense-bg text-expense-fg dark:text-dark-expense-fg'
+            }`}
+          >
             <div className="flex items-start justify-between gap-gutter-sm">
               <div className="flex flex-col gap-gutter-xs min-w-0">
                 <span className="font-label text-label-sm">
-                  Límites del mes
+                  Presupuestos del mes
                 </span>
                 <span className="font-headline text-headline-lg tabular-nums truncate">
                   {formatCurrency(
@@ -677,20 +814,43 @@ export const PlanningView: React.FC<PlanningViewProps> = ({
                   )}
                 </span>
               </div>
-              <span className="px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container-lowest/80 dark:bg-dark-surface-container-low/80 font-label text-label-sm tabular-nums shrink-0">
-                {budgetTotals.pct}% usado
+              <span
+                className={`px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container-lowest/85 dark:bg-dark-surface-container-low/85 font-label text-label-sm tabular-nums shrink-0 ${
+                  budgetTotals.exceeded
+                    ? 'text-light-error dark:text-dark-error'
+                    : ''
+                }`}
+              >
+                {budgetTotals.realPct}% usado
               </span>
             </div>
             <div className="flex flex-col gap-1">
               <div className="w-full h-2 rounded-full bg-light-surface-container-lowest/60 dark:bg-dark-surface-container-low/60 overflow-hidden">
                 <div
-                  className="h-full rounded-full bg-light-secondary dark:bg-dark-secondary transition-all duration-300"
-                  style={{ width: `${budgetTotals.pct}%` }}
+                  className={`h-full rounded-full transition-all duration-300 ${
+                    budgetTotals.exceeded
+                      ? 'bg-light-error dark:bg-dark-error'
+                      : 'bg-light-secondary dark:bg-dark-secondary'
+                  }`}
+                  style={{ width: `${budgetTotals.barPct}%` }}
                 />
               </div>
-              <span className="font-mono text-label-sm opacity-85 tabular-nums">
-                Gastado: {formatCurrency(budgetTotals.totalSpent, currency, hideAmounts)}
-              </span>
+              <div className="flex items-center justify-between font-mono text-label-sm opacity-90 tabular-nums">
+                <span>
+                  Gastado:{' '}
+                  {formatCurrency(
+                    budgetTotals.totalSpent,
+                    currency,
+                    hideAmounts
+                  )}
+                </span>
+                {budgetTotals.exceededCount > 0 && (
+                  <span className="font-label text-light-error dark:text-dark-error">
+                    {budgetTotals.exceededCount} excedido
+                    {budgetTotals.exceededCount > 1 ? 's' : ''}
+                  </span>
+                )}
+              </div>
             </div>
           </div>
 
@@ -713,154 +873,12 @@ export const PlanningView: React.FC<PlanningViewProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-gutter-md items-start">
-          {/* Alcancías */}
-          <div className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-md">
-            <div className="flex items-center justify-between gap-gutter-xs">
-              <h2 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
-                Alcancías
-              </h2>
-              <div className="flex items-center gap-gutter-xs">
-                {onNavigateAhorros && (
-                  <button
-                    type="button"
-                    onClick={onNavigateAhorros}
-                    className="font-label text-label-sm text-light-primary dark:text-dark-primary hover:underline whitespace-nowrap cursor-pointer"
-                  >
-                    Ver por categoría
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => openCreateModal('metas')}
-                  className="inline-flex items-center gap-1 px-gutter-sm py-1 rounded-full bg-light-surface-container dark:bg-dark-surface-container font-label text-label-sm text-light-primary dark:text-dark-primary hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high cursor-pointer"
-                >
-                  <MaterialIcon name="add" size={15} />
-                  <span>Meta</span>
-                </button>
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-gutter-sm">
-              {goals.length === 0 ? (
-                <div className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-gutter-lg flex flex-col items-center text-center gap-gutter-xs">
-                  <MaterialIcon
-                    name="savings"
-                    size={26}
-                    className="text-light-on-surface-variant dark:text-dark-on-surface-variant"
-                  />
-                  <span className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
-                    Sin alcancías activas
-                  </span>
-                  <span className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    Crea una meta para visualizar tu barra de progreso y aportes.
-                  </span>
-                </div>
-              ) : (
-                goals.map((g) => {
-                  const pct =
-                    g.target > 0
-                      ? Math.min(100, Math.round((g.saved / g.target) * 100))
-                      : 0;
-                  const missing = Math.max(0, g.target - g.saved);
-                  const badgeCls =
-                    g.tone === 'saving'
-                      ? 'bg-saving-bg dark:bg-dark-saving-bg text-saving-fg dark:text-dark-saving-fg'
-                      : 'bg-butter-bg dark:bg-dark-butter-bg text-butter-fg dark:text-dark-butter-fg';
-                  const barCls =
-                    g.tone === 'saving'
-                      ? 'bg-light-primary dark:bg-dark-primary'
-                      : 'bg-light-tertiary dark:bg-dark-tertiary';
-
-                  return (
-                    <div
-                      key={g.id}
-                      className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm"
-                    >
-                      <div className="flex items-center justify-between gap-gutter-xs">
-                        <div className="flex items-center gap-gutter-sm min-w-0">
-                          <span
-                            className={`w-9 h-9 shrink-0 rounded-full inline-flex items-center justify-center ${badgeCls}`}
-                          >
-                            <MaterialIcon name={g.icon} size={18} />
-                          </span>
-                          <div className="flex flex-col min-w-0">
-                            <span className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">
-                              {g.name}
-                            </span>
-                            <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
-                              {missing > 0
-                                ? `Faltan ${formatCurrency(missing, currency, hideAmounts)}`
-                                : 'Meta completada'}
-                            </span>
-                          </div>
-                        </div>
-                        <span
-                          className={`px-gutter-sm py-0.5 rounded-full font-label text-label-sm tabular-nums shrink-0 ${badgeCls}`}
-                        >
-                          {pct}%
-                        </span>
-                      </div>
-
-                      {/* Visual Progress Bar */}
-                      <div className="w-full h-2.5 rounded-full bg-light-surface-container-highest dark:bg-dark-surface-container-highest overflow-hidden">
-                        <div
-                          className={`h-full rounded-full transition-all duration-300 ${barCls}`}
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-
-                      {/* Visual Aportado vs Meta establecida */}
-                      <div className="grid grid-cols-2 gap-gutter-xs pt-gutter-xs">
-                        <div className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low px-gutter-sm py-gutter-xs flex flex-col">
-                          <span className="font-label text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                            Aportado
-                          </span>
-                          <span className="font-mono text-mono-md font-semibold text-light-on-surface dark:text-dark-on-surface tabular-nums truncate">
-                            {formatCurrency(g.saved, currency, hideAmounts)}
-                          </span>
-                          <span className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
-                            {formatUSD(g.saved, bcvRate, hideAmounts)}
-                          </span>
-                        </div>
-
-                        <div className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low px-gutter-sm py-gutter-xs flex flex-col items-end text-right">
-                          <span className="font-label text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                            Meta establecida
-                          </span>
-                          <span className="font-mono text-mono-md font-semibold text-light-on-surface dark:text-dark-on-surface tabular-nums truncate">
-                            {formatCurrency(g.target, currency, hideAmounts)}
-                          </span>
-                          <span className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
-                            {formatUSD(g.target, bcvRate, hideAmounts)}
-                          </span>
-                        </div>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setContributingGoal(g);
-                          setContribAmountStr('0');
-                          setContribError(null);
-                        }}
-                        className="w-full min-h-[38px] inline-flex items-center justify-center gap-1 rounded-full bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant text-light-primary dark:text-dark-primary font-label text-label-sm hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors cursor-pointer"
-                      >
-                        <MaterialIcon name="add" size={16} />
-                        <span>Aportar a esta meta</span>
-                      </button>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-          </div>
-
-          {/* Límites */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-gutter-lg items-start">
+          {/* Presupuestos */}
           <div className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-md">
             <div className="flex items-center justify-between">
               <h2 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
-                Límites del mes
+                Presupuestos del mes
               </h2>
               <button
                 type="button"
@@ -868,7 +886,7 @@ export const PlanningView: React.FC<PlanningViewProps> = ({
                 className="inline-flex items-center gap-1 px-gutter-sm py-1 rounded-full bg-light-surface-container dark:bg-dark-surface-container font-label text-label-sm text-light-primary dark:text-dark-primary hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high cursor-pointer"
               >
                 <MaterialIcon name="add" size={15} />
-                <span>Límite</span>
+                <span>Presupuesto</span>
               </button>
             </div>
 
@@ -881,62 +899,14 @@ export const PlanningView: React.FC<PlanningViewProps> = ({
                     className="text-light-on-surface-variant dark:text-dark-on-surface-variant"
                   />
                   <span className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
-                    Sin límites del mes
+                    Sin presupuestos este mes
                   </span>
                   <span className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    Agrega un tope por categoría para controlar tus gastos mensuales.
+                    Elige una categoría de gasto y fija un tope mensual para controlar tus gastos.
                   </span>
                 </div>
               ) : (
-                budgets.map((b) => {
-                  const c = budgetBarTone(b.tone);
-                  const remaining = Math.max(0, b.limit - b.spent);
-                  return (
-                    <div
-                      key={b.id}
-                      className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm"
-                    >
-                      <div className="flex items-center justify-between gap-gutter-xs">
-                        <div className="flex items-center gap-gutter-sm min-w-0">
-                          <span
-                            className={`w-9 h-9 shrink-0 rounded-full inline-flex items-center justify-center ${c.badge}`}
-                          >
-                            <MaterialIcon name={b.icon} size={18} />
-                          </span>
-                          <div className="flex flex-col min-w-0">
-                            <span className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">
-                              {b.category}
-                            </span>
-                            <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
-                              Quedan {formatCurrency(remaining, currency, hideAmounts)}
-                            </span>
-                          </div>
-                        </div>
-                        <span
-                          className={`px-gutter-sm py-0.5 rounded-full font-label text-label-sm tabular-nums shrink-0 ${c.badge}`}
-                        >
-                          {b.pct}%
-                        </span>
-                      </div>
-
-                      <div className="w-full h-2.5 rounded-full bg-light-surface-container-highest dark:bg-dark-surface-container-highest overflow-hidden">
-                        <div
-                          className={`h-full rounded-full transition-all duration-300 ${c.bar}`}
-                          style={{ width: `${b.pct}%` }}
-                        />
-                      </div>
-
-                      <div className="flex items-center justify-between font-mono text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
-                        <span>
-                          Gastado: {formatCurrency(b.spent, currency, hideAmounts)}
-                        </span>
-                        <span>
-                          Tope: {formatCurrency(b.limit, currency, hideAmounts)}
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })
+                budgets.map((b) => renderBudgetCard(b, false))
               )}
             </div>
           </div>
@@ -958,6 +928,59 @@ export const PlanningView: React.FC<PlanningViewProps> = ({
             </div>
 
             <div className="flex flex-col gap-gutter-sm">
+              {dueFixedToday.length > 0 && onConfirmFixed && (
+                <div className="rounded-lg bg-butter-bg dark:bg-dark-butter-bg text-butter-fg dark:text-dark-butter-fg p-gutter-sm flex flex-col gap-gutter-xs">
+                  <div className="flex items-center gap-gutter-xs">
+                    <MaterialIcon name="notifications_active" size={16} />
+                    <span className="font-label text-label-sm">
+                      ¿Registrar hoy? ({dueFixedToday.length})
+                    </span>
+                  </div>
+                  <div className="flex flex-col gap-gutter-xs">
+                    {dueFixedToday.map((f) => (
+                      <div
+                        key={f.id}
+                        className="rounded-md bg-light-surface-container-lowest/85 dark:bg-dark-surface-container-low/85 text-light-on-surface dark:text-dark-on-surface px-gutter-sm py-1.5 flex items-center justify-between gap-gutter-sm"
+                      >
+                        <div className="flex flex-col min-w-0">
+                          <span className="font-title text-title-md truncate">
+                            {f.name}
+                          </span>
+                          <span className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                            Día {f.day} ·{' '}
+                            {formatSignedMovement(
+                              f.amount,
+                              f.type,
+                              currency,
+                              hideAmounts
+                            )}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => onConfirmFixed(f.id)}
+                            className="px-gutter-sm py-1 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm whitespace-nowrap cursor-pointer"
+                          >
+                            Registrar hoy
+                          </button>
+                          {onDismissFixed && (
+                            <button
+                              type="button"
+                              onClick={() => onDismissFixed(f.id)}
+                              aria-label={`Omitir ${f.name} este mes`}
+                              className="w-7 h-7 rounded-full inline-flex items-center justify-center bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant cursor-pointer"
+                            >
+                              <MaterialIcon name="close" size={14} />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {fixedMovements.length === 0 ? (
                 <div className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-gutter-lg flex flex-col items-center text-center gap-gutter-xs">
                   <MaterialIcon
@@ -974,6 +997,9 @@ export const PlanningView: React.FC<PlanningViewProps> = ({
                 </div>
               ) : (
                 fixedMovements.map((f) => {
+                  const isConfirmed = !!f.confirmedPeriods?.includes(period);
+                  const isDueToday =
+                    f.active && !isConfirmed && todayDay >= f.day;
                   const iconCls =
                     f.type === 'ingreso'
                       ? 'bg-income-bg dark:bg-dark-income-bg text-income-fg dark:text-dark-income-fg'
@@ -1004,7 +1030,9 @@ export const PlanningView: React.FC<PlanningViewProps> = ({
                           <span className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">
                             {f.name}
                           </span>
-                          <span className={`font-mono text-label-sm tabular-nums ${textCls}`}>
+                          <span
+                            className={`font-mono text-label-sm tabular-nums ${textCls}`}
+                          >
                             Día {f.day} ·{' '}
                             {formatSignedMovement(
                               f.amount,
@@ -1013,29 +1041,59 @@ export const PlanningView: React.FC<PlanningViewProps> = ({
                               hideAmounts
                             )}
                           </span>
+                          {isConfirmed ? (
+                            <span className="font-label text-[11px] text-income-fg dark:text-dark-income-fg">
+                              Registrado en {period}
+                            </span>
+                          ) : isDueToday ? (
+                            <span className="font-label text-[11px] text-butter-fg dark:text-dark-butter-fg">
+                              Pendiente de confirmar
+                            </span>
+                          ) : null}
                         </div>
                       </div>
 
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={f.active}
-                        aria-label={`Activar ${f.name}`}
-                        onClick={() => onToggleFixed(f.id)}
-                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-state-change cursor-pointer ${
-                          f.active
-                            ? 'bg-light-primary dark:bg-dark-primary'
-                            : 'bg-light-surface-container-highest dark:bg-dark-surface-container-highest'
-                        }`}
-                      >
-                        <span
-                          className={`inline-block h-4 w-4 rounded-full transition-transform duration-state-change ${
+                      <div className="flex items-center gap-gutter-xs shrink-0">
+                        {onConfirmFixed && f.active && !isConfirmed && (
+                          <button
+                            type="button"
+                            onClick={() => onConfirmFixed(f.id)}
+                            className="px-gutter-sm py-1 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-primary dark:text-dark-primary font-label text-label-sm hover:opacity-90 whitespace-nowrap cursor-pointer"
+                          >
+                            Registrar
+                          </button>
+                        )}
+                        {(onUpdateFixed || onDeleteFixed) && (
+                          <button
+                            type="button"
+                            onClick={() => openEditFixedModal(f)}
+                            aria-label={`Editar ${f.name}`}
+                            className="w-8 h-8 rounded-full inline-flex items-center justify-center bg-light-surface-container dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant hover:opacity-80 cursor-pointer"
+                          >
+                            <MaterialIcon name="edit" size={15} />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={f.active}
+                          aria-label={`Activar ${f.name}`}
+                          onClick={() => onToggleFixed(f.id)}
+                          className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-state-change cursor-pointer ${
                             f.active
-                              ? 'translate-x-6 bg-light-on-primary dark:bg-dark-on-primary'
-                              : 'translate-x-1 bg-light-on-surface-variant dark:bg-dark-on-surface-variant'
+                              ? 'bg-light-primary dark:bg-dark-primary'
+                              : 'bg-light-surface-container-highest dark:bg-dark-surface-container-highest'
                           }`}
-                        />
-                      </button>
+                        >
+                          <span
+                            className={`inline-block h-4 w-4 rounded-full transition-transform duration-state-change ${
+                              f.active
+                                ? 'translate-x-6 bg-light-on-primary dark:bg-dark-on-primary'
+                                : 'translate-x-1 bg-light-on-surface-variant dark:bg-dark-on-surface-variant'
+                            }`}
+                          />
+                        </button>
+                      </div>
                     </div>
                   );
                 })
@@ -1045,133 +1103,7 @@ export const PlanningView: React.FC<PlanningViewProps> = ({
         </div>
       </section>
 
-      {/* Modal: Aportar a alcancía */}
-      {contributingGoal && (() => {
-        const contribValue = parseFormattedAmount(contribAmountStr);
-        const projectedSaved = contributingGoal.saved + contribValue;
-        const currentPct =
-          contributingGoal.target > 0
-            ? Math.min(
-                100,
-                Math.round(
-                  (contributingGoal.saved / contributingGoal.target) * 100
-                )
-              )
-            : 0;
-        const projectedPct =
-          contributingGoal.target > 0
-            ? Math.min(
-                100,
-                Math.round((projectedSaved / contributingGoal.target) * 100)
-              )
-            : 0;
-
-        return (
-          <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4"
-            onClick={() => setContributingGoal(null)}
-          >
-            <form
-              onSubmit={handleConfirmContribution}
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-sm rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-lg flex flex-col gap-gutter-md"
-            >
-              <div className="flex items-center gap-gutter-sm">
-                <span className="w-10 h-10 shrink-0 rounded-full bg-saving-bg dark:bg-dark-saving-bg text-saving-fg dark:text-dark-saving-fg inline-flex items-center justify-center">
-                  <MaterialIcon name={contributingGoal.icon} size={20} />
-                </span>
-                <div className="flex flex-col min-w-0">
-                  <h3 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface truncate">
-                    Aportar a {contributingGoal.name}
-                  </h3>
-                  <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
-                    Meta: {formatCurrency(contributingGoal.target, currency)}
-                  </span>
-                </div>
-              </div>
-
-              {/* Live progress bar preview */}
-              <div className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container p-gutter-sm flex flex-col gap-gutter-xs">
-                <div className="flex items-center justify-between font-label text-label-sm tabular-nums">
-                  <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    Progreso de la meta
-                  </span>
-                  <span className="text-saving-fg dark:text-dark-saving-fg font-semibold">
-                    {currentPct}% → {projectedPct}%
-                  </span>
-                </div>
-                <div className="w-full h-2.5 rounded-full bg-light-surface-container-highest dark:bg-dark-surface-container-highest overflow-hidden relative">
-                  <div
-                    className="h-full rounded-full bg-light-primary/40 dark:bg-dark-primary/40 transition-all duration-200 absolute left-0 top-0"
-                    style={{ width: `${projectedPct}%` }}
-                  />
-                  <div
-                    className="h-full rounded-full bg-light-primary dark:bg-dark-primary transition-all duration-200 relative"
-                    style={{ width: `${currentPct}%` }}
-                  />
-                </div>
-                <div className="flex items-center justify-between font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
-                  <span>
-                    Actual: {formatCurrency(contributingGoal.saved, currency)}
-                  </span>
-                  <span>
-                    Nuevo: {formatCurrency(projectedSaved, currency)}
-                  </span>
-                </div>
-              </div>
-
-              <label className="flex flex-col gap-gutter-xs">
-                <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  Monto del aporte (Bs.) · ≈{' '}
-                  {formatUSD(contribValue, bcvRate)}
-                </span>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  autoFocus
-                  value={contribAmountStr}
-                  onFocus={(e) => {
-                    if (contribAmountStr === '0') e.target.select();
-                  }}
-                  onChange={(e) => {
-                    setContribAmountStr(normalizeInputAmount(e.target.value));
-                    if (contribError) setContribError(null);
-                  }}
-                  className="w-full px-gutter-md py-gutter-sm rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums focus:border-light-primary focus:ring-1 focus:ring-light-primary focus:outline-none"
-                />
-              </label>
-
-              {contribError && (
-                <div
-                  role="alert"
-                  className="flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container border border-light-error/25 dark:border-dark-error/25 font-label text-label-sm text-center"
-                >
-                  <MaterialIcon name="error" size={16} />
-                  <span>{contribError}</span>
-                </div>
-              )}
-
-              <div className="flex items-center gap-gutter-sm">
-                <button
-                  type="button"
-                  onClick={() => setContributingGoal(null)}
-                  className="flex-1 min-h-[44px] px-gutter-md py-gutter-sm rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface font-label text-label-lg cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  className="flex-1 min-h-[44px] px-gutter-md py-gutter-sm rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg cursor-pointer"
-                >
-                  Confirmar
-                </button>
-              </div>
-            </form>
-          </div>
-        );
-      })()}
-
-      {/* Modal: Crear meta / límite / movimiento fijo */}
+      {/* Modal: Crear presupuesto / movimiento fijo */}
       {createModalKind && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4"
@@ -1182,114 +1114,172 @@ export const PlanningView: React.FC<PlanningViewProps> = ({
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-sm rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-lg flex flex-col gap-gutter-md"
           >
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-gutter-sm">
               <h3 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
-                {createModalKind === 'metas'
-                  ? 'Nueva alcancía'
-                  : createModalKind === 'presupuestos'
-                    ? 'Nuevo límite'
-                    : 'Nuevo movimiento fijo'}
+                {createModalKind === 'presupuestos'
+                  ? 'Nuevo presupuesto'
+                  : 'Nuevo movimiento fijo'}
               </h3>
-              <div className="flex gap-gutter-xs">
-                {(['metas', 'presupuestos', 'fijos'] as PlanTab[]).map((k) => (
+              <div className="flex gap-gutter-xs shrink-0">
+                {(['presupuestos', 'fijos'] as PlanTab[]).map((k) => (
                   <button
                     key={k}
                     type="button"
-                    onClick={() => setCreateModalKind(k)}
+                    onClick={() => switchCreateModalKind(k)}
                     className={`px-gutter-sm py-0.5 rounded-full font-label text-label-sm cursor-pointer ${
                       createModalKind === k
                         ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
                         : 'bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant'
                     }`}
                   >
-                    {k === 'metas'
-                      ? 'Meta'
-                      : k === 'presupuestos'
-                        ? 'Límite'
-                        : 'Fijo'}
+                    {k === 'presupuestos' ? 'Presupuesto' : 'Fijo'}
                   </button>
                 ))}
               </div>
             </div>
 
-            <label className="flex flex-col gap-gutter-xs">
-              <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                {createModalKind === 'presupuestos' ? 'Categoría' : 'Nombre'}
-              </span>
-              <input
-                type="text"
-                required
-                value={newTitle}
-                onChange={(e) => setNewTitle(e.target.value)}
-                placeholder={
-                  createModalKind === 'metas'
-                    ? 'Ej. Notebook nueva'
-                    : createModalKind === 'presupuestos'
-                      ? 'Ej. Salidas'
-                      : 'Ej. Gimnasio'
-                }
-                className="w-full px-gutter-md py-gutter-sm rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-md text-light-on-surface dark:text-dark-on-surface"
-              />
-            </label>
+            {createModalKind === 'presupuestos' ? (
+              <>
+                <div className="flex flex-col gap-gutter-xs">
+                  <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Categoría de gasto
+                  </span>
+                  {availableBudgetCategories.length === 0 ? (
+                    <div className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      Todas tus categorías de gasto ya tienen un presupuesto asignado. Puedes editar o eliminar cualquiera desde la lista.
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap gap-gutter-xs">
+                      {expenseCategories.map((cat) => {
+                        const alreadyHas = existingBudgetKeys.has(
+                          cat.name.trim().toLowerCase()
+                        );
+                        const selected =
+                          !alreadyHas && selectedBudgetCategory === cat.name;
+                        return (
+                          <button
+                            key={cat.id}
+                            type="button"
+                            disabled={alreadyHas}
+                            onClick={() => {
+                              setSelectedBudgetCategory(cat.name);
+                              if (createError) setCreateError(null);
+                            }}
+                            className={`inline-flex items-center gap-1.5 px-gutter-sm py-gutter-xs rounded-full border font-label text-label-sm transition-colors ${
+                              alreadyHas
+                                ? 'opacity-45 cursor-not-allowed bg-light-surface-container dark:bg-dark-surface-container border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                                : selected
+                                  ? 'bg-expense-bg dark:bg-dark-expense-bg text-expense-fg dark:text-dark-expense-fg border-light-secondary-container dark:border-dark-outline-variant cursor-pointer'
+                                  : 'bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant border-light-outline-variant dark:border-dark-outline-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high cursor-pointer'
+                            }`}
+                          >
+                            <MaterialIcon name={cat.icon} size={15} />
+                            <span>{cat.name}</span>
+                            {alreadyHas && (
+                              <MaterialIcon name="check" size={13} />
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
 
-            <label className="flex flex-col gap-gutter-xs">
-              <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                {createModalKind === 'metas'
-                  ? 'Objetivo (Bs.)'
-                  : createModalKind === 'presupuestos'
-                    ? 'Tope mensual (Bs.)'
-                    : 'Monto (Bs.)'}{' '}
-                · ≈{' '}
-                {formatUSD(parseFormattedAmount(newAmountStr), bcvRate)}
-              </span>
-              <input
-                type="text"
-                required
-                inputMode="decimal"
-                value={newAmountStr}
-                onFocus={(e) => {
-                  if (newAmountStr === '0') e.target.select();
-                }}
-                onChange={(e) => {
-                  setNewAmountStr(normalizeInputAmount(e.target.value));
-                  if (createError) setCreateError(null);
-                }}
-                className="w-full px-gutter-md py-gutter-sm rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums"
-              />
-            </label>
-
-            {createModalKind === 'fijos' && (
-              <div className="grid grid-cols-2 gap-gutter-sm">
+                {availableBudgetCategories.length > 0 && (
+                  <label className="flex flex-col gap-gutter-xs">
+                    <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      Tope mensual (Bs.) · ≈{' '}
+                      {formatUSD(parseFormattedAmount(newAmountStr), bcvRate)}
+                    </span>
+                    <input
+                      type="text"
+                      required
+                      inputMode="decimal"
+                      value={newAmountStr}
+                      onFocus={(e) => {
+                        if (newAmountStr === '0') e.target.select();
+                      }}
+                      onChange={(e) => {
+                        setNewAmountStr(normalizeInputAmount(e.target.value));
+                        if (createError) setCreateError(null);
+                      }}
+                      className="w-full px-gutter-md py-gutter-sm rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums"
+                    />
+                  </label>
+                )}
+              </>
+            ) : (
+              <>
                 <label className="flex flex-col gap-gutter-xs">
                   <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    Día del mes
+                    Nombre
                   </span>
                   <input
-                    type="number"
-                    min={1}
-                    max={28}
-                    value={newFixedDay}
-                    onChange={(e) => setNewFixedDay(e.target.value)}
+                    type="text"
+                    required
+                    value={newFixedName}
+                    onChange={(e) => {
+                      setNewFixedName(e.target.value);
+                      if (createError) setCreateError(null);
+                    }}
+                    placeholder="Ej. Gimnasio"
+                    className="w-full px-gutter-md py-gutter-sm rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-md text-light-on-surface dark:text-dark-on-surface"
+                  />
+                </label>
+
+                <label className="flex flex-col gap-gutter-xs">
+                  <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Monto (Bs.) · ≈{' '}
+                    {formatUSD(parseFormattedAmount(newAmountStr), bcvRate)}
+                  </span>
+                  <input
+                    type="text"
+                    required
+                    inputMode="decimal"
+                    value={newAmountStr}
+                    onFocus={(e) => {
+                      if (newAmountStr === '0') e.target.select();
+                    }}
+                    onChange={(e) => {
+                      setNewAmountStr(normalizeInputAmount(e.target.value));
+                      if (createError) setCreateError(null);
+                    }}
                     className="w-full px-gutter-md py-gutter-sm rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums"
                   />
                 </label>
-                <label className="flex flex-col gap-gutter-xs">
-                  <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    Tipo
-                  </span>
-                  <select
-                    value={newFixedType}
-                    onChange={(e) =>
-                      setNewFixedType(e.target.value as MovementType)
-                    }
-                    className="w-full px-gutter-md py-gutter-sm rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-md text-light-on-surface dark:text-dark-on-surface"
-                  >
-                    <option value="gasto">Gasto</option>
-                    <option value="ingreso">Ingreso</option>
-                    <option value="ahorro">Ahorro</option>
-                  </select>
-                </label>
-              </div>
+
+                <div className="grid grid-cols-2 gap-gutter-sm">
+                  <label className="flex flex-col gap-gutter-xs">
+                    <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      Día del mes
+                    </span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={28}
+                      value={newFixedDay}
+                      onChange={(e) => setNewFixedDay(e.target.value)}
+                      className="w-full px-gutter-md py-gutter-sm rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-gutter-xs">
+                    <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      Tipo
+                    </span>
+                    <select
+                      value={newFixedType}
+                      onChange={(e) =>
+                        setNewFixedType(e.target.value as MovementType)
+                      }
+                      className="w-full px-gutter-md py-gutter-sm rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-md text-light-on-surface dark:text-dark-on-surface"
+                    >
+                      <option value="gasto">Gasto</option>
+                      <option value="ingreso">Ingreso</option>
+                      <option value="ahorro">Ahorro</option>
+                    </select>
+                  </label>
+                </div>
+              </>
             )}
 
             {createError && (
@@ -1308,6 +1298,111 @@ export const PlanningView: React.FC<PlanningViewProps> = ({
                 onClick={() => setCreateModalKind(null)}
                 className="flex-1 min-h-[44px] px-gutter-md py-gutter-sm rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface font-label text-label-lg cursor-pointer"
               >
+                {createModalKind === 'presupuestos' &&
+                availableBudgetCategories.length === 0
+                  ? 'Cerrar'
+                  : 'Cancelar'}
+              </button>
+              {!(
+                createModalKind === 'presupuestos' &&
+                availableBudgetCategories.length === 0
+              ) && (
+                <button
+                  type="submit"
+                  className="flex-1 min-h-[44px] px-gutter-md py-gutter-sm rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg cursor-pointer"
+                >
+                  Guardar
+                </button>
+              )}
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Modal: Editar / Eliminar presupuesto */}
+      {editingBudget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4"
+          onClick={() => setEditingBudget(null)}
+        >
+          <form
+            onSubmit={handleConfirmEditBudget}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-lg flex flex-col gap-gutter-md"
+          >
+            <div className="flex items-center justify-between gap-gutter-sm">
+              <div className="flex items-center gap-gutter-sm min-w-0">
+                <span className="w-9 h-9 shrink-0 rounded-full inline-flex items-center justify-center bg-expense-bg dark:bg-dark-expense-bg text-expense-fg dark:text-dark-expense-fg">
+                  <MaterialIcon name={editingBudget.icon} size={18} />
+                </span>
+                <div className="flex flex-col min-w-0">
+                  <h3 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface truncate">
+                    {editingBudget.category}
+                  </h3>
+                  <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                    Gastado este mes:{' '}
+                    {formatCurrency(
+                      editingBudget.spent,
+                      currency,
+                      hideAmounts
+                    )}
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingBudget(null)}
+                aria-label="Cerrar"
+                className="w-8 h-8 shrink-0 rounded-full inline-flex items-center justify-center bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant cursor-pointer"
+              >
+                <MaterialIcon name="close" size={17} />
+              </button>
+            </div>
+
+            <label className="flex flex-col gap-gutter-xs">
+              <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Tope mensual (Bs.) · ≈{' '}
+                {formatUSD(parseFormattedAmount(editLimitStr), bcvRate)}
+              </span>
+              <input
+                type="text"
+                required
+                inputMode="decimal"
+                value={editLimitStr}
+                onFocus={(e) => {
+                  if (editLimitStr === '0') e.target.select();
+                }}
+                onChange={(e) => {
+                  setEditLimitStr(normalizeInputAmount(e.target.value));
+                  if (editError) setEditError(null);
+                }}
+                className="w-full px-gutter-md py-gutter-sm rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums"
+              />
+            </label>
+
+            {editError && (
+              <div
+                role="alert"
+                className="flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container border border-light-error/25 dark:border-dark-error/25 font-label text-label-sm text-center"
+              >
+                <MaterialIcon name="error" size={16} />
+                <span>{editError}</span>
+              </div>
+            )}
+
+            <div className="flex items-center gap-gutter-xs pt-gutter-xs">
+              <button
+                type="button"
+                onClick={handleDeleteEditingBudget}
+                className="min-h-[44px] px-gutter-md py-gutter-sm rounded-full bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container font-label text-label-lg cursor-pointer"
+              >
+                Eliminar
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditingBudget(null)}
+                className="flex-1 min-h-[44px] px-gutter-md py-gutter-sm rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface font-label text-label-lg cursor-pointer"
+              >
                 Cancelar
               </button>
               <button
@@ -1316,6 +1411,140 @@ export const PlanningView: React.FC<PlanningViewProps> = ({
               >
                 Guardar
               </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Modal: Editar / Eliminar movimiento fijo */}
+      {editingFixed && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4"
+          onClick={() => setEditingFixed(null)}
+        >
+          <form
+            onSubmit={handleConfirmEditFixed}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-lg flex flex-col gap-gutter-md"
+          >
+            <div className="flex items-center justify-between gap-gutter-sm">
+              <h3 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
+                Editar movimiento fijo
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEditingFixed(null)}
+                aria-label="Cerrar"
+                className="w-8 h-8 shrink-0 rounded-full inline-flex items-center justify-center bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant cursor-pointer"
+              >
+                <MaterialIcon name="close" size={17} />
+              </button>
+            </div>
+
+            <label className="flex flex-col gap-gutter-xs">
+              <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Nombre
+              </span>
+              <input
+                type="text"
+                required
+                value={editFixedName}
+                onChange={(e) => {
+                  setEditFixedName(e.target.value);
+                  if (editFixedError) setEditFixedError(null);
+                }}
+                className="w-full px-gutter-md py-gutter-sm rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-md text-light-on-surface dark:text-dark-on-surface"
+              />
+            </label>
+
+            <label className="flex flex-col gap-gutter-xs">
+              <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Monto (Bs.) · ≈{' '}
+                {formatUSD(parseFormattedAmount(editFixedAmountStr), bcvRate)}
+              </span>
+              <input
+                type="text"
+                required
+                inputMode="decimal"
+                value={editFixedAmountStr}
+                onFocus={(e) => {
+                  if (editFixedAmountStr === '0') e.target.select();
+                }}
+                onChange={(e) => {
+                  setEditFixedAmountStr(normalizeInputAmount(e.target.value));
+                  if (editFixedError) setEditFixedError(null);
+                }}
+                className="w-full px-gutter-md py-gutter-sm rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums"
+              />
+            </label>
+
+            <div className="grid grid-cols-2 gap-gutter-sm">
+              <label className="flex flex-col gap-gutter-xs">
+                <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Día del mes
+                </span>
+                <input
+                  type="number"
+                  min={1}
+                  max={28}
+                  value={editFixedDay}
+                  onChange={(e) => setEditFixedDay(e.target.value)}
+                  className="w-full px-gutter-md py-gutter-sm rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums"
+                />
+              </label>
+              <label className="flex flex-col gap-gutter-xs">
+                <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Tipo
+                </span>
+                <select
+                  value={editFixedType}
+                  onChange={(e) =>
+                    setEditFixedType(e.target.value as MovementType)
+                  }
+                  className="w-full px-gutter-md py-gutter-sm rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-md text-light-on-surface dark:text-dark-on-surface"
+                >
+                  <option value="gasto">Gasto</option>
+                  <option value="ingreso">Ingreso</option>
+                  <option value="ahorro">Ahorro</option>
+                </select>
+              </label>
+            </div>
+
+            {editFixedError && (
+              <div
+                role="alert"
+                className="flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container border border-light-error/25 dark:border-dark-error/25 font-label text-label-sm text-center"
+              >
+                <MaterialIcon name="error" size={16} />
+                <span>{editFixedError}</span>
+              </div>
+            )}
+
+            <div className="flex items-center gap-gutter-xs pt-gutter-xs">
+              {onDeleteFixed && (
+                <button
+                  type="button"
+                  onClick={handleDeleteEditingFixed}
+                  className="min-h-[44px] px-gutter-md py-gutter-sm rounded-full bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container font-label text-label-lg cursor-pointer"
+                >
+                  Eliminar
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setEditingFixed(null)}
+                className="flex-1 min-h-[44px] px-gutter-md py-gutter-sm rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface font-label text-label-lg cursor-pointer"
+              >
+                Cancelar
+              </button>
+              {onUpdateFixed && (
+                <button
+                  type="submit"
+                  className="flex-1 min-h-[44px] px-gutter-md py-gutter-sm rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg cursor-pointer"
+                >
+                  Guardar
+                </button>
+              )}
             </div>
           </form>
         </div>
