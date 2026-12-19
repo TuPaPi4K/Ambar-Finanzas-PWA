@@ -9,8 +9,11 @@ import {
   formatCurrency,
   formatUSD,
   getCategoryIcon,
+  getPeriodDisplayLabel,
   getTransactionUSD,
-  PERIODS,
+  isYearPeriod,
+  shiftPeriod,
+  transactionMatchesPeriod,
 } from '../utils/format';
 import { MaterialIcon } from './MaterialIcon';
 
@@ -23,6 +26,7 @@ interface SpendingInsightsSectionProps {
   allTransactions: Transaction[];
   periodTransactions: Transaction[];
   categories: CategoryItem[];
+  showHeader?: boolean;
   onNavigateMovimientos: (txId?: string) => void;
 }
 
@@ -48,9 +52,12 @@ export const SpendingInsightsSection: React.FC<
   allTransactions,
   periodTransactions,
   categories,
+  showHeader = true,
   onNavigateMovimientos,
 }) => {
   const [antThresholdUsd, setAntThresholdUsd] = useState<number>(10);
+  const annualView = isYearPeriod(period);
+  const periodLabel = getPeriodDisplayLabel(period);
 
   // 1. ¿En qué se me va el dinero? — Gastos del mes por categoría (%)
   const categoryBreakdown = useMemo(() => {
@@ -94,16 +101,22 @@ export const SpendingInsightsSection: React.FC<
     return { totalExpense, items };
   }, [periodTransactions, categories, bcvRate]);
 
-  // 2. Comparativa mensual (Ingresos vs Gastos vs Ahorros + mensajes contra mes anterior)
+  // 2. Comparativa mensual o anual (Ingresos vs Gastos vs Ahorros + mensajes contra período anterior)
   const { monthlyTrend, comparisonInsights, previousPeriod } = useMemo(() => {
-    const chronoPeriods = [...PERIODS].reverse();
+    const annual = isYearPeriod(period);
+    const chronoPeriods = [
+      shiftPeriod(period, -2),
+      shiftPeriod(period, -1),
+      period,
+    ];
+
     const trend = chronoPeriods.map((p) => {
       let income = 0;
       let expense = 0;
       let saving = 0;
       let count = 0;
       for (const tx of allTransactions) {
-        if (tx.period !== p) continue;
+        if (!transactionMatchesPeriod(tx.period, p)) continue;
         count += 1;
         if (tx.type === 'ingreso') income += tx.amount;
         else if (tx.type === 'gasto') expense += tx.amount;
@@ -111,7 +124,7 @@ export const SpendingInsightsSection: React.FC<
       }
       return {
         period: p,
-        shortLabel: p.split(' ')[0],
+        shortLabel: annual ? p.replace(/^Año\s+/i, '') : p.split(' ')[0],
         income,
         expense,
         saving,
@@ -120,9 +133,7 @@ export const SpendingInsightsSection: React.FC<
       };
     });
 
-    const currIdx = PERIODS.indexOf(period);
-    const prevPeriod: PeriodId | null =
-      currIdx >= 0 && currIdx + 1 < PERIODS.length ? PERIODS[currIdx + 1] : null;
+    const prevPeriod: PeriodId = shiftPeriod(period, -1);
 
     const insights: {
       id: string;
@@ -136,6 +147,7 @@ export const SpendingInsightsSection: React.FC<
       const prevStats = trend.find((t) => t.period === prevPeriod);
 
       if (currStats && prevStats && prevStats.count > 0) {
+        const subjectLabel = annual ? 'Este año' : 'Este mes';
         if (prevStats.expense > 0 && currStats.expense > 0) {
           const expDeltaPct = Math.round(
             ((currStats.expense - prevStats.expense) / prevStats.expense) * 100
@@ -143,7 +155,7 @@ export const SpendingInsightsSection: React.FC<
           if (expDeltaPct < 0) {
             insights.push({
               id: 'total-exp',
-              text: `Este mes llevas ${Math.abs(expDeltaPct)}% menos en gastos totales que en ${prevPeriod}.`,
+              text: `${subjectLabel} llevas ${Math.abs(expDeltaPct)}% menos en gastos totales que en ${prevPeriod}.`,
               tone: 'good',
               icon: 'trending_down',
             });
@@ -171,11 +183,11 @@ export const SpendingInsightsSection: React.FC<
         for (const tx of allTransactions) {
           if (tx.type !== 'gasto') continue;
           const key = tx.category.trim().toLowerCase();
-          if (tx.period === period) {
+          if (transactionMatchesPeriod(tx.period, period)) {
             const existing = currByCat.get(key);
             if (existing) existing.amount += tx.amount;
             else currByCat.set(key, { label: tx.category, amount: tx.amount });
-          } else if (tx.period === prevPeriod) {
+          } else if (transactionMatchesPeriod(tx.period, prevPeriod)) {
             const existing = prevByCat.get(key);
             if (existing) existing.amount += tx.amount;
             else prevByCat.set(key, { label: tx.category, amount: tx.amount });
@@ -330,14 +342,16 @@ export const SpendingInsightsSection: React.FC<
       aria-label="Análisis visual y hábitos de gasto"
       className="flex flex-col gap-gutter-md"
     >
-      <div className="flex items-center justify-between gap-gutter-sm">
-        <h2 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
-          Análisis y hábitos de gasto
-        </h2>
-        <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-          {period}
-        </span>
-      </div>
+      {showHeader && (
+        <div className="flex items-center justify-between gap-gutter-sm">
+          <h2 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
+            Análisis y hábitos de gasto
+          </h2>
+          <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            {periodLabel}
+          </span>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-gutter-md items-stretch">
         {/* Card 1: ¿En qué se me va el dinero? */}
@@ -365,7 +379,7 @@ export const SpendingInsightsSection: React.FC<
                   className="text-light-on-surface-variant dark:text-dark-on-surface-variant"
                 />
                 <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  Sin gastos en {period}. Cuando registres gastos verás aquí qué porcentaje se lleva cada categoría.
+                  Sin gastos en {periodLabel}. Cuando registres gastos verás aquí qué porcentaje se lleva cada categoría.
                 </p>
               </div>
             ) : (
@@ -640,7 +654,7 @@ export const SpendingInsightsSection: React.FC<
                   hideAmounts,
                   peekAmounts
                 )}
-                ) este mes.
+                ) {annualView ? 'en este año' : 'este mes'}.
               </p>
             ) : (
               <div className="flex flex-col gap-gutter-xs">

@@ -22,14 +22,17 @@ import {
   formatUSD,
   formatUSDAmount,
   formatWalletAmount,
+  getCurrentPeriodId,
   getDueBillUrgency,
+  getPeriodDisplayLabel,
+  isYearPeriod,
   parseFormattedAmount,
 } from '../utils/format';
 import { AmbarLogo } from './AmbarLogo';
 import { MaterialIcon } from './MaterialIcon';
 import { PeriodSelectorButton } from './PeriodSelectorButton';
 import { QuickEntryPanel } from './QuickEntryPanel';
-import { SpendingInsightsSection } from './SpendingInsightsSection';
+import { WalletConfirmModal } from './WalletConfirmModal';
 
 interface SummaryViewProps {
   period: PeriodId;
@@ -90,6 +93,7 @@ interface SummaryViewProps {
     dueDay?: number;
     amount: number;
     category: string;
+    defaultWalletId?: string;
   }) => void;
   onUpdateDueBill?: (
     id: string,
@@ -99,13 +103,24 @@ interface SummaryViewProps {
       dueDay?: number | null;
       amount?: number;
       category?: string;
+      defaultWalletId?: string | null;
     }
   ) => void;
   onDeleteDueBill?: (id: string) => void;
-  onPayBill: (billId: string) => void;
-  onConfirmFixed?: (fixedId: string) => void;
+  onPayBill: (
+    billId: string,
+    walletId?: string,
+    saveAsDefault?: boolean
+  ) => void;
+  onConfirmFixed?: (
+    fixedId: string,
+    walletId?: string,
+    saveAsDefault?: boolean
+  ) => void;
   onDismissFixed?: (fixedId: string) => void;
+  onOpenReport?: () => void;
   onNavigateMovimientos: (txId?: string) => void;
+  onNavigateAnalisis?: () => void;
   onNavigateBilleteras: () => void;
   onNavigateDeudas?: () => void;
   onNavigateAhorros: () => void;
@@ -150,7 +165,9 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
   onPayBill,
   onConfirmFixed,
   onDismissFixed,
+  onOpenReport,
   onNavigateMovimientos,
+  onNavigateAnalisis,
   onNavigateBilleteras,
   onNavigateDeudas,
   onNavigateAhorros,
@@ -166,11 +183,20 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
   const [billDueText, setBillDueText] = useState('');
   const [billDueDay, setBillDueDay] = useState('');
   const [billAmountStr, setBillAmountStr] = useState('0');
+  const [billDefaultWalletId, setBillDefaultWalletId] = useState('');
   const [billError, setBillError] = useState<string | null>(null);
+  const [walletConfirmTarget, setWalletConfirmTarget] = useState<
+    | { kind: 'bill'; bill: DueBill }
+    | { kind: 'fixed'; fixed: FixedMovement }
+    | null
+  >(null);
   const expenseCategories = categories.filter((c) => c.type === 'gasto');
   const [billCategory, setBillCategory] = useState(
     expenseCategories[0]?.name || 'Hogar'
   );
+  const isAnnual = isYearPeriod(period);
+  const targetActionPeriod = isAnnual ? getCurrentPeriodId() : period;
+  const periodLabel = getPeriodDisplayLabel(period);
 
   const normalizeInputAmount = (raw: string): string => {
     const cleaned = raw.replace(/\./g, '').replace(/[^\d,]/g, '');
@@ -194,6 +220,7 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
     setBillDueText('');
     setBillDueDay('');
     setBillAmountStr('0');
+    setBillDefaultWalletId(wallets[0]?.id || '');
     setBillError(null);
     setBillCategory(
       expenseCategories.find((c) => c.name === 'Hogar')?.name ||
@@ -211,9 +238,27 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
     setBillAmountStr(
       formatNumberVE(bill.amount, bill.amount % 1 === 0 ? 0 : 2)
     );
+    setBillDefaultWalletId(bill.defaultWalletId || '');
     setBillError(null);
     setBillCategory(bill.category || expenseCategories[0]?.name || 'Hogar');
     setIsAddBillOpen(true);
+  };
+
+  const requestPayBill = (bill: DueBill) => {
+    if (wallets.length > 0) {
+      setWalletConfirmTarget({ kind: 'bill', bill });
+    } else {
+      onPayBill(bill.id);
+    }
+  };
+
+  const requestConfirmFixed = (fixed: FixedMovement) => {
+    if (!onConfirmFixed) return;
+    if (wallets.length > 0) {
+      setWalletConfirmTarget({ kind: 'fixed', fixed });
+    } else {
+      onConfirmFixed(fixed.id);
+    }
   };
 
   const handleConfirmAddBill = (e: React.FormEvent) => {
@@ -244,6 +289,7 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
         dueDay: validDueDay ?? null,
         amount,
         category: billCategory,
+        defaultWalletId: billDefaultWalletId || null,
       });
     } else {
       onAddDueBill({
@@ -252,6 +298,7 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
         dueDay: validDueDay,
         amount,
         category: billCategory,
+        defaultWalletId: billDefaultWalletId || undefined,
       });
     }
     setEditingBill(null);
@@ -267,7 +314,7 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
 
   const urgentBills = dueBills
     .map((bill) => {
-      const isPaid = bill.paidPeriods.includes(period);
+      const isPaid = bill.paidPeriods.includes(targetActionPeriod);
       return { bill, urgency: getDueBillUrgency(bill, isPaid) };
     })
     .filter(
@@ -355,7 +402,7 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
       <div className="grid grid-cols-2 gap-gutter-sm">
         <div className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container p-gutter-sm flex flex-col gap-gutter-xs">
           <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            Disponible del mes
+            {isAnnual ? 'Disponible del año' : 'Disponible del mes'}
           </span>
           <span className="font-mono text-mono-md font-semibold text-light-on-surface dark:text-dark-on-surface tabular-nums">
             {formatUSD(summary.available, bcvRate, hideAmounts, peekAmounts)}
@@ -585,7 +632,7 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
                 </div>
                 <button
                   type="button"
-                  onClick={() => onPayBill(bill.id)}
+                  onClick={() => requestPayBill(bill)}
                   className={`min-h-[34px] px-gutter-sm py-1 rounded-full font-label text-label-sm whitespace-nowrap shrink-0 cursor-pointer ${
                     isOverdue
                       ? 'bg-light-error dark:bg-dark-error text-light-on-error dark:text-dark-on-error'
@@ -629,7 +676,7 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
                 <div className="flex items-center gap-1 shrink-0">
                   <button
                     type="button"
-                    onClick={() => onConfirmFixed(f.id)}
+                    onClick={() => requestConfirmFixed(f)}
                     className="min-h-[34px] px-gutter-sm py-1 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm whitespace-nowrap cursor-pointer"
                   >
                     Registrar hoy
@@ -703,7 +750,7 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
         >
           <div className="flex items-center justify-between gap-gutter-sm">
             <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Disponible este mes
+              {isAnnual ? `Disponible en ${periodLabel}` : 'Disponible este mes'}
             </span>
             <div className="flex items-center gap-gutter-xs">
               {hideAmounts && (
@@ -1012,18 +1059,34 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
           )}
         </section>
 
-        {/* Visual Spending Analysis & Habits (Mobile) */}
-        <SpendingInsightsSection
-          period={period}
-          currency={currency}
-          hideAmounts={hideAmounts}
-          peekAmounts={peekAmounts}
-          bcvRate={bcvRate}
-          allTransactions={allTransactions}
-          periodTransactions={recentTransactions}
-          categories={categories}
-          onNavigateMovimientos={onNavigateMovimientos}
-        />
+        {/* Compact Shortcut to Dedicated Analysis Module (Mobile) */}
+        {onNavigateAnalisis && (
+          <section
+            aria-label="Análisis y hábitos de gasto"
+            className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex items-center justify-between gap-gutter-sm"
+          >
+            <div className="flex items-center gap-gutter-sm min-w-0">
+              <span className="w-10 h-10 shrink-0 rounded-full bg-butter-bg dark:bg-dark-butter-bg text-butter-fg dark:text-dark-butter-fg inline-flex items-center justify-center">
+                <MaterialIcon name="insights" size={20} />
+              </span>
+              <div className="flex flex-col min-w-0">
+                <h2 className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">
+                  Análisis y hábitos
+                </h2>
+                <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
+                  Categorías, comparativa y gastos hormiga
+                </span>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onNavigateAnalisis}
+              className="min-h-[36px] px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-primary dark:text-dark-primary font-label text-label-sm whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Ver →
+            </button>
+          </section>
+        )}
 
         {/* Due Bills */}
         <section
@@ -1063,7 +1126,7 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
               </div>
             ) : (
               dueBills.map((bill) => {
-                const isPaid = bill.paidPeriods.includes(period);
+                const isPaid = bill.paidPeriods.includes(targetActionPeriod);
                 const urgency = getDueBillUrgency(bill, isPaid);
                 const iconCls =
                   urgency.status === 'overdue'
@@ -1121,7 +1184,7 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
                       <button
                         type="button"
                         disabled={isPaid}
-                        onClick={() => onPayBill(bill.id)}
+                        onClick={() => requestPayBill(bill)}
                         className={`min-h-[36px] px-gutter-sm py-gutter-xs rounded-full font-label text-label-sm transition-colors whitespace-nowrap cursor-pointer disabled:cursor-default ${
                           isPaid
                             ? 'bg-income-bg dark:bg-dark-income-bg text-income-fg dark:text-dark-income-fg'
@@ -1147,11 +1210,21 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
       <section className="hidden lg:grid lg:grid-cols-12 gap-gutter-lg items-start">
         {/* Left Column (7 cols) */}
         <div className="lg:col-span-7 flex flex-col gap-gutter-md">
-          <header className="flex items-center justify-between">
+          <header className="flex items-center justify-between gap-gutter-sm">
             <h1 className="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">
-              Resumen del mes
+              {isAnnual ? `Resumen de ${periodLabel}` : 'Resumen del mes'}
             </h1>
             <div className="flex items-center gap-gutter-sm">
+              {onOpenReport && (
+                <button
+                  type="button"
+                  onClick={onOpenReport}
+                  className="inline-flex items-center gap-1.5 px-gutter-md py-gutter-xs rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface font-label text-label-sm hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high whitespace-nowrap cursor-pointer"
+                >
+                  <MaterialIcon name="picture_as_pdf" size={16} />
+                  <span>Reporte PDF</span>
+                </button>
+              )}
               {hideAmounts && (
                 <button
                   type="button"
@@ -1176,10 +1249,10 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
           <div className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-lg flex flex-col gap-gutter-sm">
             <div className="flex items-center justify-between">
               <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                Disponible este mes
+                {isAnnual ? 'Disponible del año' : 'Disponible este mes'}
               </span>
               <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                {period}
+                {periodLabel}
               </span>
             </div>
             <div className="flex flex-wrap items-baseline justify-between gap-gutter-sm">
@@ -1592,7 +1665,7 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
                 </div>
               ) : (
                 dueBills.map((bill) => {
-                  const isPaid = bill.paidPeriods.includes(period);
+                  const isPaid = bill.paidPeriods.includes(targetActionPeriod);
                   const urgency = getDueBillUrgency(bill, isPaid);
                   const iconCls =
                     urgency.status === 'overdue'
@@ -1650,7 +1723,7 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
                         <button
                           type="button"
                           disabled={isPaid}
-                          onClick={() => onPayBill(bill.id)}
+                          onClick={() => requestPayBill(bill)}
                           className={`px-gutter-sm py-gutter-xs rounded-full font-label text-label-sm transition-colors cursor-pointer disabled:cursor-default ${
                             isPaid
                               ? 'bg-income-bg dark:bg-dark-income-bg text-income-fg dark:text-dark-income-fg'
@@ -1673,20 +1746,35 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
         </div>
       </section>
 
-      {/* DESKTOP VIEW (>= lg): Visual Spending Analysis & Habits */}
-      <div className="hidden lg:block">
-        <SpendingInsightsSection
-          period={period}
-          currency={currency}
-          hideAmounts={hideAmounts}
-          peekAmounts={peekAmounts}
-          bcvRate={bcvRate}
-          allTransactions={allTransactions}
-          periodTransactions={recentTransactions}
-          categories={categories}
-          onNavigateMovimientos={onNavigateMovimientos}
-        />
-      </div>
+      {/* DESKTOP VIEW (>= lg): Compact Shortcut to Dedicated Analysis Module */}
+      {onNavigateAnalisis && (
+        <section
+          aria-label="Análisis y hábitos de gasto"
+          className="hidden lg:flex rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md items-center justify-between gap-gutter-md"
+        >
+          <div className="flex items-center gap-gutter-md min-w-0">
+            <span className="w-11 h-11 shrink-0 rounded-full bg-butter-bg dark:bg-dark-butter-bg text-butter-fg dark:text-dark-butter-fg inline-flex items-center justify-center">
+              <MaterialIcon name="insights" size={22} />
+            </span>
+            <div className="flex flex-col min-w-0">
+              <h2 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface truncate">
+                Análisis y hábitos de gasto
+              </h2>
+              <span className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
+                Explora tu distribución por categoría, comparativa contra meses anteriores y gastos hormiga.
+              </span>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onNavigateAnalisis}
+            className="min-h-[42px] inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <span>Abrir módulo</span>
+            <MaterialIcon name="arrow_forward" size={18} />
+          </button>
+        </section>
+      )}
 
       {/* Modal: Agregar / Editar próximo vencimiento */}
       {isAddBillOpen && (
@@ -1803,6 +1891,26 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
               />
             </label>
 
+            {wallets.length > 0 && (
+              <label className="flex flex-col gap-gutter-xs">
+                <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Billetera por defecto (opcional)
+                </span>
+                <select
+                  value={billDefaultWalletId}
+                  onChange={(e) => setBillDefaultWalletId(e.target.value)}
+                  className="w-full px-gutter-md py-gutter-sm rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-md text-light-on-surface dark:text-dark-on-surface"
+                >
+                  <option value="">Preguntar al pagar</option>
+                  {wallets.map((w) => (
+                    <option key={w.id} value={w.id}>
+                      {w.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+
             {billError && (
               <div
                 role="alert"
@@ -1843,6 +1951,58 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
           </form>
         </div>
       )}
+
+      <WalletConfirmModal
+        open={walletConfirmTarget !== null}
+        title={
+          walletConfirmTarget?.kind === 'bill'
+            ? 'Pagar vencimiento'
+            : 'Registrar movimiento fijo'
+        }
+        itemName={
+          walletConfirmTarget?.kind === 'bill'
+            ? walletConfirmTarget.bill.name
+            : walletConfirmTarget?.fixed.name || ''
+        }
+        amount={
+          walletConfirmTarget?.kind === 'bill'
+            ? walletConfirmTarget.bill.amount
+            : walletConfirmTarget?.fixed.amount || 0
+        }
+        type={
+          walletConfirmTarget?.kind === 'bill'
+            ? 'gasto'
+            : walletConfirmTarget?.fixed.type || 'gasto'
+        }
+        currency={currency}
+        hideAmounts={hideAmounts}
+        bcvRate={bcvRate}
+        wallets={wallets}
+        defaultWalletId={
+          walletConfirmTarget?.kind === 'bill'
+            ? walletConfirmTarget.bill.defaultWalletId
+            : walletConfirmTarget?.fixed.defaultWalletId
+        }
+        confirmLabel={
+          walletConfirmTarget?.kind === 'bill'
+            ? 'Confirmar pago'
+            : 'Registrar hoy'
+        }
+        onCancel={() => setWalletConfirmTarget(null)}
+        onConfirm={(walletId, saveAsDefault) => {
+          if (!walletConfirmTarget) return;
+          if (walletConfirmTarget.kind === 'bill') {
+            onPayBill(walletConfirmTarget.bill.id, walletId, saveAsDefault);
+          } else if (onConfirmFixed) {
+            onConfirmFixed(
+              walletConfirmTarget.fixed.id,
+              walletId,
+              saveAsDefault
+            );
+          }
+          setWalletConfirmTarget(null);
+        }}
+      />
     </>
   );
 };

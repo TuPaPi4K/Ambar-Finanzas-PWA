@@ -6,6 +6,7 @@ import {
   FixedMovement,
   MovementType,
   PeriodId,
+  WalletBalanceItem,
 } from '../types/ambar';
 import {
   formatCurrency,
@@ -13,10 +14,14 @@ import {
   formatSignedMovement,
   formatUSD,
   getCategoryIcon,
+  getCurrentPeriodId,
+  getPeriodDisplayLabel,
+  isYearPeriod,
   parseFormattedAmount,
 } from '../utils/format';
 import { MaterialIcon } from './MaterialIcon';
 import { PeriodSelectorButton } from './PeriodSelectorButton';
+import { WalletConfirmModal } from './WalletConfirmModal';
 
 interface PlanningViewProps {
   period: PeriodId;
@@ -27,6 +32,7 @@ interface PlanningViewProps {
   categories: CategoryItem[];
   budgets: (BudgetLimit & { spent: number; pct: number })[];
   fixedMovements: FixedMovement[];
+  wallets?: WalletBalanceItem[];
   onSelectPeriod: (period: PeriodId) => void;
   onToggleDarkMode: () => void;
   onNavigateResumen: () => void;
@@ -38,12 +44,25 @@ interface PlanningViewProps {
   onDeleteBudget: (id: string) => void;
   onAddFixed: (input: Omit<FixedMovement, 'id' | 'active'>) => void;
   onToggleFixed: (id: string) => void;
-  onConfirmFixed?: (id: string) => void;
+  onConfirmFixed?: (
+    id: string,
+    walletId?: string,
+    saveAsDefault?: boolean
+  ) => void;
   onDismissFixed?: (id: string) => void;
   onUpdateFixed?: (
     id: string,
     patch: Partial<
-      Pick<FixedMovement, 'name' | 'day' | 'amount' | 'type' | 'category' | 'icon'>
+      Pick<
+        FixedMovement,
+        | 'name'
+        | 'day'
+        | 'amount'
+        | 'type'
+        | 'category'
+        | 'icon'
+        | 'defaultWalletId'
+      >
     >
   ) => void;
   onDeleteFixed?: (id: string) => void;
@@ -60,6 +79,7 @@ export const PlanningView: React.FC<PlanningViewProps> = ({
   categories,
   budgets,
   fixedMovements,
+  wallets = [],
   onSelectPeriod,
   onToggleDarkMode,
   onNavigateResumen,
@@ -80,6 +100,7 @@ export const PlanningView: React.FC<PlanningViewProps> = ({
   const [newAmountStr, setNewAmountStr] = useState('0');
   const [newFixedDay, setNewFixedDay] = useState('10');
   const [newFixedType, setNewFixedType] = useState<MovementType>('gasto');
+  const [newFixedDefaultWalletId, setNewFixedDefaultWalletId] = useState('');
   const [createError, setCreateError] = useState<string | null>(null);
 
   const [editingBudget, setEditingBudget] = useState<
@@ -93,7 +114,15 @@ export const PlanningView: React.FC<PlanningViewProps> = ({
   const [editFixedAmountStr, setEditFixedAmountStr] = useState('0');
   const [editFixedDay, setEditFixedDay] = useState('10');
   const [editFixedType, setEditFixedType] = useState<MovementType>('gasto');
+  const [editFixedDefaultWalletId, setEditFixedDefaultWalletId] = useState('');
   const [editFixedError, setEditFixedError] = useState<string | null>(null);
+  const [confirmingFixed, setConfirmingFixed] = useState<FixedMovement | null>(
+    null
+  );
+
+  const isAnnual = isYearPeriod(period);
+  const targetActionPeriod = isAnnual ? getCurrentPeriodId() : period;
+  const periodLabel = getPeriodDisplayLabel(period);
 
   const expenseCategories = useMemo(
     () => categories.filter((c) => c.type === 'gasto'),
@@ -141,11 +170,25 @@ export const PlanningView: React.FC<PlanningViewProps> = ({
         (f) =>
           f.active &&
           todayDay >= f.day &&
-          !f.confirmedPeriods?.includes(period) &&
-          !f.dismissedPeriods?.includes(period)
+          !f.confirmedPeriods?.includes(targetActionPeriod) &&
+          !f.dismissedPeriods?.includes(targetActionPeriod)
       ),
-    [fixedMovements, period, todayDay]
+    [fixedMovements, targetActionPeriod, todayDay]
   );
+
+  const requestConfirmFixed = (fixed: FixedMovement) => {
+    if (!onConfirmFixed) return;
+    if (wallets.length > 0) {
+      setConfirmingFixed(fixed);
+    } else {
+      onConfirmFixed(fixed.id);
+    }
+  };
+
+  const getWalletName = (walletId?: string) => {
+    if (!walletId) return null;
+    return wallets.find((w) => w.id === walletId)?.name || null;
+  };
 
   const ctaLabel =
     activeTab === 'presupuestos'
@@ -175,6 +218,7 @@ export const PlanningView: React.FC<PlanningViewProps> = ({
     setNewAmountStr('0');
     setNewFixedDay('10');
     setNewFixedType('gasto');
+    setNewFixedDefaultWalletId(wallets[0]?.id || '');
     setCreateError(null);
   };
 
@@ -233,6 +277,7 @@ export const PlanningView: React.FC<PlanningViewProps> = ({
       type: newFixedType,
       category: label,
       icon: getCategoryIcon(label, newFixedType),
+      defaultWalletId: newFixedDefaultWalletId || undefined,
     });
     setCreateModalKind(null);
   };
@@ -272,6 +317,7 @@ export const PlanningView: React.FC<PlanningViewProps> = ({
     );
     setEditFixedDay(String(f.day));
     setEditFixedType(f.type);
+    setEditFixedDefaultWalletId(f.defaultWalletId || '');
     setEditFixedError(null);
   };
 
@@ -296,6 +342,7 @@ export const PlanningView: React.FC<PlanningViewProps> = ({
       amount,
       day: dayNum,
       type: editFixedType,
+      defaultWalletId: editFixedDefaultWalletId || undefined,
     });
     setEditingFixed(null);
   };
@@ -621,7 +668,7 @@ export const PlanningView: React.FC<PlanningViewProps> = ({
                         <div className="flex items-center gap-1 shrink-0">
                           <button
                             type="button"
-                            onClick={() => onConfirmFixed(item.id)}
+                            onClick={() => requestConfirmFixed(item)}
                             className="min-h-[34px] px-gutter-sm py-1 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm whitespace-nowrap cursor-pointer"
                           >
                             Registrar hoy
@@ -661,9 +708,12 @@ export const PlanningView: React.FC<PlanningViewProps> = ({
                 ) : (
                   fixedMovements.map((item) => {
                     const isConfirmed =
-                      !!item.confirmedPeriods?.includes(period);
+                      !!item.confirmedPeriods?.includes(targetActionPeriod);
                     const isDueToday =
                       item.active && !isConfirmed && todayDay >= item.day;
+                    const defaultWalletName = getWalletName(
+                      item.defaultWalletId
+                    );
                     const iconCls =
                       item.type === 'ingreso'
                         ? 'bg-income-bg dark:bg-dark-income-bg text-income-fg dark:text-dark-income-fg'
@@ -696,10 +746,11 @@ export const PlanningView: React.FC<PlanningViewProps> = ({
                                 currency,
                                 hideAmounts
                               )}
+                              {defaultWalletName ? ` · ${defaultWalletName}` : ''}
                             </span>
                             {isConfirmed ? (
                               <span className="font-label text-[11px] text-income-fg dark:text-dark-income-fg">
-                                Registrado en {period}
+                                Registrado en {targetActionPeriod}
                               </span>
                             ) : isDueToday ? (
                               <span className="font-label text-[11px] text-butter-fg dark:text-dark-butter-fg">
@@ -712,7 +763,7 @@ export const PlanningView: React.FC<PlanningViewProps> = ({
                           {onConfirmFixed && item.active && !isConfirmed && (
                             <button
                               type="button"
-                              onClick={() => onConfirmFixed(item.id)}
+                              onClick={() => requestConfirmFixed(item)}
                               className="min-h-[32px] px-gutter-sm py-1 rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-primary dark:text-dark-primary font-label text-label-sm hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high whitespace-nowrap cursor-pointer"
                             >
                               Registrar
@@ -779,7 +830,7 @@ export const PlanningView: React.FC<PlanningViewProps> = ({
               Presupuestos y movimientos fijos
             </h1>
             <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Control mensual · {period}
+              Control {isAnnual ? 'anual' : 'mensual'} · {periodLabel}
             </span>
           </div>
           <button
@@ -959,7 +1010,7 @@ export const PlanningView: React.FC<PlanningViewProps> = ({
                         <div className="flex items-center gap-1 shrink-0">
                           <button
                             type="button"
-                            onClick={() => onConfirmFixed(f.id)}
+                            onClick={() => requestConfirmFixed(f)}
                             className="px-gutter-sm py-1 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm whitespace-nowrap cursor-pointer"
                           >
                             Registrar hoy
@@ -997,9 +1048,11 @@ export const PlanningView: React.FC<PlanningViewProps> = ({
                 </div>
               ) : (
                 fixedMovements.map((f) => {
-                  const isConfirmed = !!f.confirmedPeriods?.includes(period);
+                  const isConfirmed =
+                    !!f.confirmedPeriods?.includes(targetActionPeriod);
                   const isDueToday =
                     f.active && !isConfirmed && todayDay >= f.day;
+                  const defaultWalletName = getWalletName(f.defaultWalletId);
                   const iconCls =
                     f.type === 'ingreso'
                       ? 'bg-income-bg dark:bg-dark-income-bg text-income-fg dark:text-dark-income-fg'
@@ -1041,9 +1094,14 @@ export const PlanningView: React.FC<PlanningViewProps> = ({
                               hideAmounts
                             )}
                           </span>
+                          {defaultWalletName && (
+                            <span className="font-label text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
+                              Cuenta: {defaultWalletName}
+                            </span>
+                          )}
                           {isConfirmed ? (
                             <span className="font-label text-[11px] text-income-fg dark:text-dark-income-fg">
-                              Registrado en {period}
+                              Registrado en {targetActionPeriod}
                             </span>
                           ) : isDueToday ? (
                             <span className="font-label text-[11px] text-butter-fg dark:text-dark-butter-fg">
@@ -1057,7 +1115,7 @@ export const PlanningView: React.FC<PlanningViewProps> = ({
                         {onConfirmFixed && f.active && !isConfirmed && (
                           <button
                             type="button"
-                            onClick={() => onConfirmFixed(f.id)}
+                            onClick={() => requestConfirmFixed(f)}
                             className="px-gutter-sm py-1 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-primary dark:text-dark-primary font-label text-label-sm hover:opacity-90 whitespace-nowrap cursor-pointer"
                           >
                             Registrar
@@ -1279,6 +1337,28 @@ export const PlanningView: React.FC<PlanningViewProps> = ({
                     </select>
                   </label>
                 </div>
+
+                {wallets.length > 0 && (
+                  <label className="flex flex-col gap-gutter-xs">
+                    <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      Billetera por defecto (opcional)
+                    </span>
+                    <select
+                      value={newFixedDefaultWalletId}
+                      onChange={(e) =>
+                        setNewFixedDefaultWalletId(e.target.value)
+                      }
+                      className="w-full px-gutter-md py-gutter-sm rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-md text-light-on-surface dark:text-dark-on-surface"
+                    >
+                      <option value="">Preguntar al registrar</option>
+                      {wallets.map((w) => (
+                        <option key={w.id} value={w.id}>
+                          {w.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
               </>
             )}
 
@@ -1510,6 +1590,26 @@ export const PlanningView: React.FC<PlanningViewProps> = ({
               </label>
             </div>
 
+            {wallets.length > 0 && (
+              <label className="flex flex-col gap-gutter-xs">
+                <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Billetera por defecto (opcional)
+                </span>
+                <select
+                  value={editFixedDefaultWalletId}
+                  onChange={(e) => setEditFixedDefaultWalletId(e.target.value)}
+                  className="w-full px-gutter-md py-gutter-sm rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-md text-light-on-surface dark:text-dark-on-surface"
+                >
+                  <option value="">Preguntar al registrar</option>
+                  {wallets.map((w) => (
+                    <option key={w.id} value={w.id}>
+                      {w.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+
             {editFixedError && (
               <div
                 role="alert"
@@ -1549,6 +1649,27 @@ export const PlanningView: React.FC<PlanningViewProps> = ({
           </form>
         </div>
       )}
+
+      <WalletConfirmModal
+        open={confirmingFixed !== null}
+        title="Registrar movimiento fijo"
+        itemName={confirmingFixed?.name || ''}
+        amount={confirmingFixed?.amount || 0}
+        type={confirmingFixed?.type || 'gasto'}
+        currency={currency}
+        hideAmounts={hideAmounts}
+        bcvRate={bcvRate}
+        wallets={wallets}
+        defaultWalletId={confirmingFixed?.defaultWalletId}
+        confirmLabel="Registrar hoy"
+        onCancel={() => setConfirmingFixed(null)}
+        onConfirm={(walletId, saveAsDefault) => {
+          if (confirmingFixed && onConfirmFixed) {
+            onConfirmFixed(confirmingFixed.id, walletId, saveAsDefault);
+          }
+          setConfirmingFixed(null);
+        }}
+      />
     </>
   );
 };

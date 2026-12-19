@@ -4,12 +4,13 @@ export type CurrencyCode = 'VES';
 
 export type InputCurrency = 'VES' | 'USD';
 
-export type PeriodId = 'Dic 2026' | 'Nov 2026' | 'Oct 2026';
+export type PeriodId = string;
 
 export type AppView =
   | 'resumen'
   | 'registro'
   | 'movimientos'
+  | 'analisis'
   | 'billeteras'
   | 'deudas'
   | 'ahorros'
@@ -138,6 +139,7 @@ export interface FixedMovement {
   category: string;
   icon: string;
   active: boolean;
+  defaultWalletId?: string;
   confirmedPeriods?: PeriodId[];
   dismissedPeriods?: PeriodId[];
 }
@@ -149,6 +151,7 @@ export interface DueBill {
   dueDay?: number;
   amount: number;
   category: string;
+  defaultWalletId?: string;
   icon: string;
   tone: 'butter' | 'expense';
   paidPeriods: PeriodId[];

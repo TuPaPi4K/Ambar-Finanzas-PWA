@@ -30,9 +30,12 @@ import {
   compareTransactionsByDateDesc,
   formatDateGroupLabel,
   getCategoryIcon,
+  getCurrentPeriodId,
   getOffsetISODate,
   getTransactionUSD,
-  PERIODS,
+  isYearPeriod,
+  shiftPeriod,
+  transactionMatchesPeriod,
   transactionsToCSV,
 } from '../utils/format';
 
@@ -111,7 +114,7 @@ export function useAmbarStore(currentBcvRate = 0) {
   const periodTransactions = useMemo(
     () =>
       state.transactions
-        .filter((t) => t.period === state.period)
+        .filter((t) => transactionMatchesPeriod(t.period, state.period))
         .sort(compareTransactionsByDateDesc),
     [state.transactions, state.period]
   );
@@ -510,12 +513,16 @@ export function useAmbarStore(currentBcvRate = 0) {
 
   const pendingFixedAlerts = useMemo(() => {
     const todayDay = new Date().getDate();
+    const realPeriod = getCurrentPeriodId();
+    if (!isYearPeriod(state.period) && state.period !== realPeriod) {
+      return [];
+    }
     return state.fixedMovements.filter(
       (f) =>
         f.active &&
         todayDay >= f.day &&
-        !f.confirmedPeriods?.includes(state.period) &&
-        !f.dismissedPeriods?.includes(state.period)
+        !f.confirmedPeriods?.includes(realPeriod) &&
+        !f.dismissedPeriods?.includes(realPeriod)
     );
   }, [state.fixedMovements, state.period]);
 
@@ -545,11 +552,10 @@ export function useAmbarStore(currentBcvRate = 0) {
   }, []);
 
   const cyclePeriod = useCallback(() => {
-    setState((prev) => {
-      const idx = PERIODS.indexOf(prev.period);
-      const next = PERIODS[(idx + 1) % PERIODS.length];
-      return { ...prev, period: next };
-    });
+    setState((prev) => ({
+      ...prev,
+      period: shiftPeriod(prev.period, -1),
+    }));
   }, []);
 
   const toggleDarkMode = useCallback(() => {
@@ -979,7 +985,16 @@ export function useAmbarStore(currentBcvRate = 0) {
     (
       id: string,
       patch: Partial<
-        Pick<FixedMovement, 'name' | 'day' | 'amount' | 'type' | 'category' | 'icon'>
+        Pick<
+          FixedMovement,
+          | 'name'
+          | 'day'
+          | 'amount'
+          | 'type'
+          | 'category'
+          | 'icon'
+          | 'defaultWalletId'
+        >
       >
     ) => {
       setState((prev) => ({
@@ -995,12 +1010,17 @@ export function useAmbarStore(currentBcvRate = 0) {
               : patch.name !== undefined
                 ? nextName
                 : f.category;
+          const nextDefaultWalletId =
+            'defaultWalletId' in patch
+              ? patch.defaultWalletId || undefined
+              : f.defaultWalletId;
           return {
             ...f,
             ...patch,
             name: nextName,
             category: nextCategory,
             type: nextType,
+            defaultWalletId: nextDefaultWalletId,
             icon: patch.icon || getCategoryIcon(nextCategory, nextType),
           };
         }),
@@ -1017,7 +1037,7 @@ export function useAmbarStore(currentBcvRate = 0) {
   }, []);
 
   const confirmFixedToday = useCallback(
-    (fixedId: string) => {
+    (fixedId: string, walletId?: string, saveAsDefault = false) => {
       const now = new Date();
       const time = `${String(now.getHours()).padStart(2, '0')}:${String(
         now.getMinutes()
@@ -1025,10 +1045,17 @@ export function useAmbarStore(currentBcvRate = 0) {
       const todayIso = getOffsetISODate(0);
 
       setState((prev) => {
+        const targetPeriod = isYearPeriod(prev.period)
+          ? getCurrentPeriodId()
+          : prev.period;
         const fixed = prev.fixedMovements.find((f) => f.id === fixedId);
-        if (!fixed || fixed.confirmedPeriods?.includes(prev.period)) {
+        if (!fixed || fixed.confirmedPeriods?.includes(targetPeriod)) {
           return prev;
         }
+        const resolvedWalletId =
+          walletId !== undefined
+            ? walletId || undefined
+            : fixed.defaultWalletId || undefined;
         const frozenRate = currentBcvRate > 0 ? currentBcvRate : undefined;
         const frozenUsd =
           frozenRate && frozenRate > 0
@@ -1037,7 +1064,7 @@ export function useAmbarStore(currentBcvRate = 0) {
 
         const newTx: Transaction = {
           id: `tx-${Date.now()}`,
-          period: prev.period,
+          period: targetPeriod,
           isoDate: todayIso,
           dateGroup: formatDateGroupLabel(todayIso),
           time,
@@ -1049,6 +1076,7 @@ export function useAmbarStore(currentBcvRate = 0) {
           originalAmount: Math.round(fixed.amount * 100) / 100,
           usdAmount: frozenUsd,
           bcvRateAtTx: frozenRate,
+          walletId: resolvedWalletId,
           icon: fixed.icon,
           recurring: true,
         };
@@ -1077,12 +1105,15 @@ export function useAmbarStore(currentBcvRate = 0) {
             f.id === fixedId
               ? {
                   ...f,
+                  defaultWalletId: saveAsDefault
+                    ? resolvedWalletId
+                    : f.defaultWalletId,
                   confirmedPeriods: [
                     ...(f.confirmedPeriods || []),
-                    prev.period,
+                    targetPeriod,
                   ],
                   dismissedPeriods: (f.dismissedPeriods || []).filter(
-                    (p) => p !== prev.period
+                    (p) => p !== targetPeriod
                   ),
                 }
               : f
@@ -1094,17 +1125,22 @@ export function useAmbarStore(currentBcvRate = 0) {
   );
 
   const dismissFixedPeriod = useCallback((fixedId: string) => {
-    setState((prev) => ({
-      ...prev,
-      fixedMovements: prev.fixedMovements.map((f) =>
-        f.id === fixedId && !f.dismissedPeriods?.includes(prev.period)
-          ? {
-              ...f,
-              dismissedPeriods: [...(f.dismissedPeriods || []), prev.period],
-            }
-          : f
-      ),
-    }));
+    setState((prev) => {
+      const targetPeriod = isYearPeriod(prev.period)
+        ? getCurrentPeriodId()
+        : prev.period;
+      return {
+        ...prev,
+        fixedMovements: prev.fixedMovements.map((f) =>
+          f.id === fixedId && !f.dismissedPeriods?.includes(targetPeriod)
+            ? {
+                ...f,
+                dismissedPeriods: [...(f.dismissedPeriods || []), targetPeriod],
+              }
+            : f
+        ),
+      };
+    });
   }, []);
 
   const addDueBill = useCallback(
@@ -1114,6 +1150,7 @@ export function useAmbarStore(currentBcvRate = 0) {
       dueDay?: number;
       amount: number;
       category: string;
+      defaultWalletId?: string;
     }) => {
       if (input.amount <= 0 || !input.name.trim()) return;
       setState((prev) => {
@@ -1137,6 +1174,7 @@ export function useAmbarStore(currentBcvRate = 0) {
           dueDay: validDueDay,
           amount: Math.round(input.amount * 100) / 100,
           category: input.category,
+          defaultWalletId: input.defaultWalletId || undefined,
           icon: matchedCat?.icon || getCategoryIcon(input.category, 'gasto'),
           tone: prev.dueBills.length % 2 === 0 ? 'butter' : 'expense',
           paidPeriods: [],
@@ -1159,6 +1197,7 @@ export function useAmbarStore(currentBcvRate = 0) {
         dueDay?: number | null;
         amount?: number;
         category?: string;
+        defaultWalletId?: string | null;
       }
     ) => {
       setState((prev) => ({
@@ -1184,6 +1223,12 @@ export function useAmbarStore(currentBcvRate = 0) {
               ? patch.dueText.trim() ||
                 (nextDueDay ? `Día ${nextDueDay}` : 'Pendiente')
               : b.dueText;
+          const nextDefaultWalletId =
+            patch.defaultWalletId === null
+              ? undefined
+              : patch.defaultWalletId !== undefined
+                ? patch.defaultWalletId || undefined
+                : b.defaultWalletId;
           return {
             ...b,
             name: patch.name !== undefined ? patch.name.trim() || b.name : b.name,
@@ -1194,6 +1239,7 @@ export function useAmbarStore(currentBcvRate = 0) {
                 ? Math.round(patch.amount * 100) / 100
                 : b.amount,
             category: nextCategory,
+            defaultWalletId: nextDefaultWalletId,
             icon:
               patch.category !== undefined
                 ? matchedCat?.icon || getCategoryIcon(nextCategory, 'gasto')
@@ -1301,7 +1347,7 @@ export function useAmbarStore(currentBcvRate = 0) {
   }, []);
 
   const payDueBill = useCallback(
-    (billId: string) => {
+    (billId: string, walletId?: string, saveAsDefault = false) => {
       const now = new Date();
       const time = `${String(now.getHours()).padStart(2, '0')}:${String(
         now.getMinutes()
@@ -1310,8 +1356,15 @@ export function useAmbarStore(currentBcvRate = 0) {
       const todayIso = getOffsetISODate(0);
 
       setState((prev) => {
+        const targetPeriod = isYearPeriod(prev.period)
+          ? getCurrentPeriodId()
+          : prev.period;
         const bill = prev.dueBills.find((b) => b.id === billId);
-        if (!bill || bill.paidPeriods.includes(prev.period)) return prev;
+        if (!bill || bill.paidPeriods.includes(targetPeriod)) return prev;
+        const resolvedWalletId =
+          walletId !== undefined
+            ? walletId || undefined
+            : bill.defaultWalletId || undefined;
         const frozenRate = currentBcvRate > 0 ? currentBcvRate : undefined;
         const frozenUsd =
           frozenRate && frozenRate > 0
@@ -1320,7 +1373,7 @@ export function useAmbarStore(currentBcvRate = 0) {
 
         const newTx: Transaction = {
           id: `tx-${Date.now()}`,
-          period: prev.period,
+          period: targetPeriod,
           isoDate: todayIso,
           dateGroup: formatDateGroupLabel(todayIso),
           time,
@@ -1332,6 +1385,7 @@ export function useAmbarStore(currentBcvRate = 0) {
           originalAmount: bill.amount,
           usdAmount: frozenUsd,
           bcvRateAtTx: frozenRate,
+          walletId: resolvedWalletId,
           icon: bill.icon,
           recurring: true,
         };
@@ -1340,7 +1394,13 @@ export function useAmbarStore(currentBcvRate = 0) {
           ...prev,
           dueBills: prev.dueBills.map((b) =>
             b.id === billId
-              ? { ...b, paidPeriods: [...b.paidPeriods, prev.period] }
+              ? {
+                  ...b,
+                  defaultWalletId: saveAsDefault
+                    ? resolvedWalletId
+                    : b.defaultWalletId,
+                  paidPeriods: [...b.paidPeriods, targetPeriod],
+                }
               : b
           ),
           transactions: [newTx, ...prev.transactions].sort(

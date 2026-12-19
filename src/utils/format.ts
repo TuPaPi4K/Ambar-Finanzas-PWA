@@ -7,11 +7,129 @@ import {
 
 export const BS_PREFIX = 'Bs.';
 
-export const PERIODS: ('Dic 2026' | 'Nov 2026' | 'Oct 2026')[] = [
-  'Dic 2026',
-  'Nov 2026',
-  'Oct 2026',
-];
+export const MONTHS_TITLE = [
+  'Ene',
+  'Feb',
+  'Mar',
+  'Abr',
+  'May',
+  'Jun',
+  'Jul',
+  'Ago',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dic',
+] as const;
+
+export const MONTHS_FULL = [
+  'Enero',
+  'Febrero',
+  'Marzo',
+  'Abril',
+  'Mayo',
+  'Junio',
+  'Julio',
+  'Agosto',
+  'Septiembre',
+  'Octubre',
+  'Noviembre',
+  'Diciembre',
+] as const;
+
+export function formatPeriodId(year: number, monthIndex: number): string {
+  const safeIdx = ((monthIndex % 12) + 12) % 12;
+  return `${MONTHS_TITLE[safeIdx]} ${year}`;
+}
+
+export function getYearPeriodId(year: number): string {
+  return `Año ${year}`;
+}
+
+export function isYearPeriod(period: string): boolean {
+  return /^Año\s+\d{4}$/i.test(period.trim());
+}
+
+export function parsePeriodId(period: string): {
+  isYear: boolean;
+  year: number;
+  monthIndex: number | null;
+} {
+  const trimmed = period.trim();
+  const yearMatch = trimmed.match(/^Año\s+(\d{4})$/i);
+  if (yearMatch) {
+    return {
+      isYear: true,
+      year: parseInt(yearMatch[1], 10),
+      monthIndex: null,
+    };
+  }
+  const monthMatch = trimmed.match(/^([A-Za-zÁÉÍÓÚáéíóúñÑ]+)\s+(\d{4})$/);
+  if (monthMatch) {
+    const abbr = monthMatch[1].slice(0, 3).toLowerCase();
+    const idx = MONTHS_TITLE.findIndex((m) => m.toLowerCase() === abbr);
+    if (idx !== -1) {
+      return {
+        isYear: false,
+        year: parseInt(monthMatch[2], 10),
+        monthIndex: idx,
+      };
+    }
+  }
+  const now = new Date();
+  return {
+    isYear: false,
+    year: now.getFullYear(),
+    monthIndex: now.getMonth(),
+  };
+}
+
+export function getCurrentPeriodId(date = new Date()): string {
+  return formatPeriodId(date.getFullYear(), date.getMonth());
+}
+
+export function shiftPeriod(period: string, delta: number): string {
+  const parsed = parsePeriodId(period);
+  if (parsed.isYear) {
+    return getYearPeriodId(parsed.year + delta);
+  }
+  const d = new Date(parsed.year, (parsed.monthIndex ?? 0) + delta, 1);
+  return formatPeriodId(d.getFullYear(), d.getMonth());
+}
+
+export function getPeriodDisplayLabel(period: string): string {
+  const parsed = parsePeriodId(period);
+  if (parsed.isYear) {
+    return `Resumen anual ${parsed.year}`;
+  }
+  const monthName = MONTHS_FULL[parsed.monthIndex ?? 0];
+  return `${monthName} ${parsed.year}`;
+}
+
+export function getRecentPeriods(
+  count = 3,
+  anchorPeriod = getCurrentPeriodId()
+): string[] {
+  const result: string[] = [];
+  for (let i = 0; i < count; i += 1) {
+    result.push(shiftPeriod(anchorPeriod, -i));
+  }
+  return result;
+}
+
+export function transactionMatchesPeriod(
+  txPeriod: string,
+  selectedPeriod: string
+): boolean {
+  const sel = parsePeriodId(selectedPeriod);
+  if (sel.isYear) {
+    const txP = parsePeriodId(txPeriod);
+    return txP.year === sel.year;
+  }
+  return txPeriod.trim().toLowerCase() === selectedPeriod.trim().toLowerCase();
+}
+
+export const PERIODS: string[] = getRecentPeriods(3);
 
 export function formatNumberVE(num: number, decimals = 0): string {
   const abs = Math.abs(num);

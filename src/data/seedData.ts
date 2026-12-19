@@ -1,4 +1,5 @@
 import { AmbarState, CategoryItem, WalletAccount } from '../types/ambar';
+import { getCurrentPeriodId } from '../utils/format';
 
 export const AMBAR_LOGO_URL =
   'https://lh3.googleusercontent.com/aida/ALJJyrBcY_ZB-c-4HH5GzYBdV2Tfk_VG4GJYTtlxiYA3keXwNqOm5Ov5D4ALA-HQJClO01BrqDiE2QM5OTGGhuz1TzM5Srbm760b-odc2EivQm68_7yqvW7nv1bFWwJzeRbuWPHI0rU-utgvuU-j30b2R09l9MGQ2im_ttC_DHwD8kfDOWKEi4iAxKDTFWUj2m-QS93vRPoyCfThI2FfHsv2MJAQl1nCnVcsOeJ3ZxjRrj0vgR8EuSs';
@@ -51,7 +52,7 @@ export const INITIAL_AMBAR_STATE: AmbarState = {
     isAuthenticated: true,
     name: 'Usuario',
   },
-  period: 'Dic 2026',
+  period: getCurrentPeriodId(),
   settings: {
     darkMode: false,
     hideAmounts: false,

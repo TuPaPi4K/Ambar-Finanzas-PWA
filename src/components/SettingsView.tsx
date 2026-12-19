@@ -28,6 +28,7 @@ interface SettingsViewProps {
   onDeleteCategory: (id: string) => void;
   onExportJSON: () => void;
   onExportCSV: () => void;
+  onOpenReport?: () => void;
   onRestoreJSON: (raw: string) => boolean;
   onClearData: () => void;
   onNavigateResumen: () => void;
@@ -51,6 +52,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onDeleteCategory,
   onExportJSON,
   onExportCSV,
+  onOpenReport,
   onRestoreJSON,
   onClearData,
   onNavigateResumen,
@@ -613,6 +615,33 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 />
               </button>
 
+              {onOpenReport && (
+                <button
+                  type="button"
+                  onClick={onOpenReport}
+                  className="w-full p-gutter-md flex items-center justify-between gap-gutter-sm text-left hover:bg-light-surface-container dark:hover:bg-dark-surface-container transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center gap-gutter-sm min-w-0">
+                    <span className="w-9 h-9 shrink-0 rounded-full bg-saving-bg dark:bg-dark-saving-bg text-saving-fg dark:text-dark-saving-fg inline-flex items-center justify-center">
+                      <MaterialIcon name="picture_as_pdf" size={18} />
+                    </span>
+                    <div className="flex flex-col min-w-0">
+                      <span className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
+                        Reporte mensual / PDF
+                      </span>
+                      <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        Vista limpia para imprimir o guardar en PDF
+                      </span>
+                    </div>
+                  </div>
+                  <MaterialIcon
+                    name="chevron_right"
+                    size={20}
+                    className="shrink-0 text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                  />
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
@@ -868,6 +897,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               >
                 Exportar CSV
               </button>
+              {onOpenReport && (
+                <button
+                  type="button"
+                  onClick={onOpenReport}
+                  className="px-gutter-md py-gutter-xs rounded-full bg-saving-bg dark:bg-dark-saving-bg text-saving-fg dark:text-dark-saving-fg font-label text-label-sm hover:opacity-90 cursor-pointer"
+                >
+                  Reporte PDF
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
